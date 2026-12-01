@@ -6,7 +6,6 @@
   <component name="ChangeListManager">
     <list default="true" id="948377a2-abc1-4ba0-89bb-2252ae26171a" name="Changes" comment="Database Update">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/offlineSync.ts" beforeDir="false" afterPath="$PROJECT_DIR$/lib/offlineSync.ts" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -24,6 +23,12 @@
     </option>
   </component>
   <component name="Git.Settings">
+    <option name="RECENT_BRANCH_BY_REPOSITORY">
+      <map>
+        <entry key="$PROJECT_DIR$" value="main" />
+        <entry key="$PROJECT_DIR$" value="dev" />
+      </map>
+    </option>
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
   <component name="GithubDefaultAccount">
@@ -31,23 +36,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0" />
-      <entry key="MS500" value="1.0" />
-      <entry key="S2" value="1.0" />
-      <entry key="S5" value="1.0" />
-      <entry key="S10" value="1.0000000000000002" />
-      <entry key="S30" value="1.0000155434280653" />
-      <entry key="S60" value="1.0078832024837239" />
-      <entry key="M2" value="1.1775644944614352" />
-      <entry key="M5" value="2.150727268025964" />
-      <entry key="M10" value="3.1464258304072192" />
-      <entry key="M15" value="3.6818805764144913" />
-      <entry key="M30" value="6.114927441635144" />
-      <entry key="H1" value="17.691642335812432" />
-      <entry key="H2" value="41.73171896214512" />
-      <entry key="H4" value="73.18562482611958" />
-      <entry key="D1" value="281.281208880691" />
-      <entry key="W1" value="591.1809377770498" />
+      <entry key="MS100" value="1.000020212144757" />
+      <entry key="MS500" value="1.1982116587953202" />
+      <entry key="S2" value="2.121560415934092" />
+      <entry key="S5" value="2.5868229585481535" />
+      <entry key="S10" value="2.7814602516387126" />
+      <entry key="S30" value="2.9244198154221346" />
+      <entry key="S60" value="2.971701961502356" />
+      <entry key="M2" value="3.097546125969581" />
+      <entry key="M5" value="3.845556559871504" />
+      <entry key="M10" value="4.977968189381103" />
+      <entry key="M15" value="5.702848466953801" />
+      <entry key="M30" value="8.240432933097917" />
+      <entry key="H1" value="19.37918516186295" />
+      <entry key="H2" value="43.15442304117607" />
+      <entry key="H4" value="74.78936451848863" />
+      <entry key="D1" value="283.3796963746969" />
+      <entry key="W1" value="593.909891191269" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -55,37 +60,37 @@
       <entry key="S2" value="0.0" />
       <entry key="S5" value="0.0" />
       <entry key="S10" value="0.0" />
-      <entry key="S30" value="2.2637994339771466E-154" />
-      <entry key="S60" value="2.0166443109237705E-77" />
-      <entry key="M2" value="6.257491724336807E-39" />
-      <entry key="M5" value="7.899372426560422E-16" />
-      <entry key="M10" value="3.9740644191961546E-8" />
-      <entry key="M15" value="1.4757711675664939E-5" />
-      <entry key="M30" value="0.0061429390033081125" />
-      <entry key="H1" value="0.20474423607690231" />
-      <entry key="H2" value="1.8293323779624024" />
-      <entry key="H4" value="6.549919185579928" />
-      <entry key="D1" value="42.596148577900465" />
-      <entry key="W1" value="96.18941165892825" />
+      <entry key="S30" value="2.1866543553565997E-158" />
+      <entry key="S60" value="1.9819851754306558E-79" />
+      <entry key="M2" value="6.203486365540759E-40" />
+      <entry key="M5" value="3.133912083763321E-16" />
+      <entry key="M10" value="2.503121971560373E-8" />
+      <entry key="M15" value="1.0843856478700381E-5" />
+      <entry key="M30" value="0.005265729829592269" />
+      <entry key="H1" value="0.1895626927979373" />
+      <entry key="H2" value="1.7602048513833335" />
+      <entry key="H4" value="6.4249719775027625" />
+      <entry key="D1" value="42.45963103456042" />
+      <entry key="W1" value="96.14531104292404" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.008144263756571261" />
-      <entry key="MS500" value="0.3820941301912916" />
-      <entry key="S2" value="0.7862172921403318" />
-      <entry key="S5" value="0.9082743225514204" />
-      <entry key="S10" value="0.9530342714464265" />
-      <entry key="S30" value="0.9841085966281247" />
-      <entry key="S60" value="0.9998939902234977" />
-      <entry key="M2" value="1.1735201385591731" />
-      <entry key="M5" value="2.1490115852071647" />
-      <entry key="M10" value="3.145517574178063" />
-      <entry key="M15" value="3.6812572969872495" />
-      <entry key="M30" value="6.120482187122206" />
-      <entry key="H1" value="17.89505006378148" />
-      <entry key="H2" value="43.55833765136193" />
-      <entry key="H4" value="79.73195533639618" />
-      <entry key="D1" value="323.87398286204814" />
-      <entry key="W1" value="687.3692922477364" />
+      <entry key="MS100" value="0.06607982670850802" />
+      <entry key="MS500" value="0.7682117581591055" />
+      <entry key="S2" value="1.9783462573098556" />
+      <entry key="S5" value="2.524658298803173" />
+      <entry key="S10" value="2.749428421323093" />
+      <entry key="S30" value="2.913515048194324" />
+      <entry key="S60" value="2.966142582417443" />
+      <entry key="M2" value="3.094397362042956" />
+      <entry key="M5" value="3.8437749874232776" />
+      <entry key="M10" value="4.976845357538036" />
+      <entry key="M15" value="5.702023250567778" />
+      <entry key="M30" value="8.245010812383088" />
+      <entry key="H1" value="19.567418613345588" />
+      <entry key="H2" value="44.91197083081779" />
+      <entry key="H4" value="81.21079331879672" />
+      <entry key="D1" value="325.8359598013136" />
+      <entry key="W1" value="690.0541449839695" />
     </decayedShown>
   </component>
   <component name="ProblemsViewState">
@@ -100,31 +105,31 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent">{
-  &quot;keyToString&quot;: {
-    &quot;ASKED_SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
-    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
-    &quot;codeWithMe.voiceChat.enabledByDefault&quot;: &quot;false&quot;,
-    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
-    &quot;ignore.virus.scanning.warn.message&quot;: &quot;true&quot;,
-    &quot;javascript.preferred.runtime.type.id&quot;: &quot;node&quot;,
-    &quot;js.debugger.nextJs.config.created.client&quot;: &quot;true&quot;,
-    &quot;js.debugger.nextJs.config.created.server&quot;: &quot;true&quot;,
-    &quot;last_opened_file_path&quot;: &quot;C:/Users/gbeng/WebstormProjects/didache-x-milkandhoney/app/member&quot;,
-    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
-    &quot;node.js.detected.package.jshint&quot;: &quot;true&quot;,
-    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
-    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
-    &quot;node.js.selected.package.jshint&quot;: &quot;&quot;,
-    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
-    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;editing.templates&quot;,
-    &quot;ts.external.directory.path&quot;: &quot;C:\\Users\\gbeng\\WebstormProjects\\didache-x-milkandhoney\\node_modules\\typescript\\lib&quot;
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "ASKED_SHARE_PROJECT_CONFIGURATION_FILES": "true",
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "codeWithMe.voiceChat.enabledByDefault": "false",
+    "git-widget-placeholder": "main",
+    "ignore.virus.scanning.warn.message": "true",
+    "javascript.preferred.runtime.type.id": "node",
+    "js.debugger.nextJs.config.created.client": "true",
+    "js.debugger.nextJs.config.created.server": "true",
+    "last_opened_file_path": "C:/Users/gbeng/WebstormProjects/didache-x-milkandhoney/app/member",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.jshint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.jshint": "",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "settings.editor.selected.configurable": "editing.templates",
+    "ts.external.directory.path": "C:\\Users\\gbeng\\WebstormProjects\\didache-x-milkandhoney\\node_modules\\typescript\\lib"
   }
-}</component>
+}]]></component>
   <component name="ReactDesignerToolWindowState">
     <option name="myId2Visible">
       <map>
@@ -163,7 +168,7 @@
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-js-predefined-d6986cc7102b-56aff7b04f6f-JavaScript-WS-263.7307.202" />
+        <option value="bundled-js-predefined-d6986cc7102b-56aff7b04f6f-JavaScript-WS-263.7307.348" />
       </set>
     </attachedChunks>
   </component>
@@ -199,7 +204,9 @@
       <workItem from="1794882984367" duration="65000" />
       <workItem from="1794883226089" duration="757000" />
       <workItem from="1794916097691" duration="301000" />
-      <workItem from="1796125552330" duration="9636000" />
+      <workItem from="1796125552330" duration="9913000" />
+      <workItem from="1796136317814" duration="293000" />
+      <workItem from="1796136728306" duration="367000" />
     </task>
     <task id="LOCAL-00001" summary="Friction-free member onboarding, auth, and responsive UI:&#10;- Responsive landing page with emerald/indigo ambient lighting and mobile-first design.&#10;- Frictionless member registration &amp; login using phone numbers (no passwords required for church members).&#10;- Added localStorage form draft persistence to prevent data loss on mobile browser reloads.&#10;- Created dedicated admin login route with role verification.&#10;- Wrapped search params in Suspense and configured Supabase RLS policies for smooth database inserts.&#10;- Included Vercel Analytics and Speed Insights in root layout.">
       <option name="closed" value="true" />
@@ -545,7 +552,15 @@
       <option name="project" value="LOCAL" />
       <updated>1796135260463</updated>
     </task>
-    <option name="localTasksCounter" value="44" />
+    <task id="LOCAL-00044" summary="Database Update">
+      <option name="closed" value="true" />
+      <created>1796135649224</created>
+      <option name="number" value="00044" />
+      <option name="presentableId" value="LOCAL-00044" />
+      <option name="project" value="LOCAL" />
+      <updated>1796135649225</updated>
+    </task>
+    <option name="localTasksCounter" value="45" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
