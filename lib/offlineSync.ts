@@ -8,7 +8,8 @@ import {
 
 export interface PendingCheckIn {
     user_id: string;
-    session_id: string;
+    session_id?: string;
+    session_date?: string;
     checked_in_at: string;
 }
 
@@ -41,7 +42,7 @@ async function registerBackgroundSync(tag: string) {
 }
 
 // 1. Record member check-in locally and flush immediately if online
-export async function recordAttendance(userId: string, sessionId?: string, sessionDate?: string) {
+export async function recordAttendance(userId: string, _sessionId?: string, sessionDate?: string) {
     try {
         if (typeof window === 'undefined') {
             return { success: false, offline: true };
@@ -53,8 +54,7 @@ export async function recordAttendance(userId: string, sessionId?: string, sessi
 
         const newRecord: StoredOfflineAttendance = {
             user_id: userId,
-            session_id: sessionId || null,
-            session_date: sessionDate || new Date().toISOString().split('T')[0],
+            session_date: (sessionDate || new Date().toISOString()).slice(0, 10),
             checked_in_at: new Date().toISOString(),
             synced: false,
         };
@@ -88,7 +88,7 @@ export async function recordGuestAttendance(guestId: string, sessionDate: string
 
         const newRecord: StoredOfflineGuestAttendance = {
             guest_id: guestId,
-            session_date: sessionDate,
+            session_date: sessionDate.slice(0, 10),
             checked_in_at: new Date().toISOString(),
             synced: false,
         };
@@ -114,10 +114,15 @@ export function saveToOfflineQueue(record: PendingCheckIn) {
     try {
         if (typeof window === 'undefined') return;
         const existing: PendingCheckIn[] = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
-        const filtered = existing.filter(
-            (item) => !(item.user_id === record.user_id && item.session_id === record.session_id)
-        );
-        filtered.push(record);
+        const recordDate = (record.session_date || record.checked_in_at || '').slice(0, 10);
+        const filtered = existing.filter((item) => {
+            const itemDate = (item.session_date || item.checked_in_at || '').slice(0, 10);
+            return !(item.user_id === record.user_id && itemDate === recordDate);
+        });
+        filtered.push({
+            ...record,
+            session_date: recordDate,
+        });
         localStorage.setItem(QUEUE_KEY, JSON.stringify(filtered));
     } catch (e) {
         console.error('Failed to save offline check-in queue:', e);
@@ -135,9 +140,8 @@ export async function syncOfflineAttendance() {
         if (unsynced.length === 0) return;
 
         const res = await syncOfflineAttendanceBatch(
-            unsynced.map(({ user_id, session_id, session_date, checked_in_at }) => ({
+            unsynced.map(({ user_id, session_date, checked_in_at }) => ({
                 user_id,
-                session_id,
                 session_date,
                 checked_in_at,
             }))
@@ -187,7 +191,13 @@ export async function syncOfflineQueue() {
         const queue: PendingCheckIn[] = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
         if (queue.length === 0) return;
 
-        const res = await syncPendingCheckInQueue(queue);
+        const normalizedQueue = queue.map((item) => ({
+            user_id: item.user_id,
+            session_date: (item.session_date || item.checked_in_at || '').slice(0, 10),
+            checked_in_at: item.checked_in_at,
+        }));
+
+        const res = await syncPendingCheckInQueue(normalizedQueue);
 
         if (res.success) {
             localStorage.removeItem(QUEUE_KEY);
