@@ -2,10 +2,10 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import { loginAdmin, logoutAdmin } from '@/app/actions/adminAuth';
 import { ShieldCheck, Lock, Mail, ArrowRight, ArrowLeft, CheckCircle2, EyeOff, Eye } from 'lucide-react';
 import LoadingSpinner from '@/Components/LoadingSpinner';
-import {DidacheGeometricIcon} from "@/Components/DidacheIcon";
+import { DidacheGeometricIcon } from '@/Components/DidacheIcon';
 import Footer from '@/Components/Footer';
 
 export default function AdminPortalPage() {
@@ -16,7 +16,12 @@ export default function AdminPortalPage() {
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
     const router = useRouter();
-    const supabase = createClient();
+
+    const clearStoredAdminMeta = () => {
+        if (typeof window === 'undefined') return;
+        localStorage.removeItem('didache_admin_name');
+        localStorage.removeItem('didache_admin_role');
+    };
 
     const handleBack = () => {
         if (typeof window !== 'undefined' && window.history.length > 1) {
@@ -31,62 +36,57 @@ export default function AdminPortalPage() {
         setLoading(true);
         setErrorMsg(null);
 
-        // 1. Authenticate against Supabase Auth (auth.users)
-        const { data, error } = await supabase.auth.signInWithPassword({
-            email,
-            password,
-        });
+        const normalizedEmail = email.trim().toLowerCase();
 
-        if (error) {
-            setErrorMsg(error.message || 'Authentication failed.');
+        try {
+            const result = await loginAdmin(normalizedEmail, password);
+
+            if (!result.success || !result.admin) {
+                clearStoredAdminMeta();
+                setErrorMsg(result.error || 'Authentication failed.');
+                setLoading(false);
+                return;
+            }
+
+            if (result.admin.role !== 'admin' && result.admin.role !== 'super_admin') {
+                await logoutAdmin();
+                clearStoredAdminMeta();
+                setErrorMsg('Access restricted to authorized Sunday School leaders.');
+                setLoading(false);
+                return;
+            }
+
+            if (typeof window !== 'undefined') {
+                localStorage.setItem(
+                    'didache_admin_name',
+                    `${result.admin.first_name} ${result.admin.last_name}`.trim()
+                );
+                localStorage.setItem('didache_admin_role', result.admin.role);
+            }
+
+            router.push('/admin/dashboard');
+        } catch (err) {
+            console.error('Admin sign-in error:', err);
+            clearStoredAdminMeta();
+            setErrorMsg('Unable to reach authentication service. Please try again.');
             setLoading(false);
-            return;
         }
-
-        // 2. Fetch admin profile details from admin_profiles
-        const { data: adminProfile, error: profileError } = await supabase
-            .from('admin_profiles')
-            .select('role, first_name, last_name')
-            .eq('id', data.user.id)
-            .single();
-
-        if (profileError || !adminProfile) {
-            await supabase.auth.signOut();
-            setErrorMsg('Access denied. Account is not registered in admin directory.');
-            setLoading(false);
-            return;
-        }
-
-        if (adminProfile.role !== 'admin' && adminProfile.role !== 'super_admin') {
-            await supabase.auth.signOut();
-            setErrorMsg('Access restricted to authorized Sunday School leaders.');
-            setLoading(false);
-            return;
-        }
-
-        // 3. Store name for UI session display and redirect to Admin Portal
-        localStorage.setItem('didache_admin_name', `${adminProfile.first_name} ${adminProfile.last_name}`);
-        router.push('/admin/dashboard');
     };
 
     return (
         <div className="min-h-screen flex flex-col justify-between p-4 sm:p-8 lg:p-12 max-w-5xl mx-auto">
-
-            {/* Top Navigation */}
             <div>
                 <button
+                    type="button"
                     onClick={handleBack}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-amber-400 mb-6 transition"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-amber-400 mb-6 transition cursor-pointer"
                 >
                     <ArrowLeft className="h-4 w-4" />
                     <span>Go Back</span>
                 </button>
             </div>
 
-            {/* Main Split-Screen Container */}
             <main className="my-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center py-6">
-
-                {/* Left Column: Admin Context & Protocol Info */}
                 <div className="lg:col-span-7 space-y-6 text-left">
                     <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/10 bg-amber-500/20 px-4 py-1.5 text-xs font-medium text-emerald-400 backdrop-blur-md">
                         <ShieldCheck className="h-5 w-5 text-amber-400" />
@@ -119,7 +119,6 @@ export default function AdminPortalPage() {
                     </div>
                 </div>
 
-                {/* Right Column: Secure Login Card */}
                 <div className="lg:col-span-5 w-full max-w-md mx-auto lg:max-w-none">
                     {loading ? (
                         <LoadingSpinner
@@ -128,7 +127,6 @@ export default function AdminPortalPage() {
                         />
                     ) : (
                         <div className="relative rounded-3xl border border-slate-800 bg-slate-900/70 p-6 sm:p-8 shadow-2xl backdrop-blur-xl space-y-6">
-
                             <div className="space-y-1">
                                 <h3 className="text-lg font-bold text-white">Staff Sign In</h3>
                                 <p className="text-xs text-slate-400">Enter your authorized admin credentials</p>
@@ -172,14 +170,13 @@ export default function AdminPortalPage() {
                                             value={password}
                                             onChange={(e) => setPassword(e.target.value)}
                                             placeholder="••••••••"
-                                            className="w-full rounded-xl border border-slate-800 bg-slate-950/50 py-3.5 pl-10 pr-4 text-sm text-slate-100 focus:outline-none transition"
+                                            className="w-full rounded-xl border border-slate-800 bg-slate-950/50 py-3.5 pl-10 pr-11 text-sm text-slate-100 focus:outline-none transition"
                                         />
 
-                                        {/* Toggle Button on the Right */}
                                         <button
                                             type="button"
                                             onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-200 transition"
+                                            className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-200 transition cursor-pointer"
                                             aria-label={showPassword ? 'Hide password' : 'Show password'}
                                         >
                                             {showPassword ? (
@@ -194,7 +191,7 @@ export default function AdminPortalPage() {
                                 <button
                                     type="submit"
                                     disabled={loading}
-                                    className="w-full mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-amber-600 to-amber-500 py-3.5 text-sm font-semibold text-white shadow-lg shadow-amber-600/20 hover:from-amber-500 hover:to-amber-400 active:scale-[0.98] disabled:opacity-50 transition-all"
+                                    className="w-full mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-amber-600 to-amber-500 py-3.5 text-sm font-semibold text-white shadow-lg shadow-amber-600/20 hover:from-amber-500 hover:to-amber-400 active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer"
                                 >
                                     {loading ? (
                                         <span>Verifying Credentials...</span>
@@ -211,7 +208,6 @@ export default function AdminPortalPage() {
                 </div>
             </main>
 
-            {/* Footer */}
             <Footer />
         </div>
     );

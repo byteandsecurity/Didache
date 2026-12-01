@@ -2,35 +2,18 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import {
+    getMemberDashboardData,
+    updateMemberDashboardProfile,
+    type MemberDashboardProfile,
+    type MemberAttendanceItem,
+} from '@/app/actions/attendance';
 import { User, QrCode, Edit3, Save, LifeBuoy, ArrowRight, LogOut, MessageCircle, X, Maximize2 } from 'lucide-react';
 import LoadingSpinner from '@/Components/LoadingSpinner';
-import { DidacheGeometricIcon } from "@/Components/DidacheIcon";
+import { DidacheGeometricIcon } from '@/Components/DidacheIcon';
 import QrScanner from '@/Components/member/QrScanner';
-import MemberAnalyticsTestable from "@/Components/Test/member/MemeberAnalyticsTest";
+import MemberAnalyticsTestable from '@/Components/Test/member/MemeberAnalyticsTest';
 import Footer from '@/Components/Footer';
-
-interface MemberProfile {
-    id: string;
-    first_name: string;
-    last_name: string;
-    gender?: string;
-    marital_status?: string;
-    whatsapp_number?: string;
-    phone_number?: string;
-    email?: string;
-    home_address?: string;
-    occupation_type?: string;
-    occupation_detail?: string;
-    created_at?: string;
-}
-
-interface AttendanceRecord {
-    id: string;
-    user_id: string;
-    session_date: string;
-    checked_in_at?: string;
-}
 
 // Utility to normalize telephone strings for rigorous lookup safety
 const normalizePhoneNumber = (phone: string): string => {
@@ -38,14 +21,14 @@ const normalizePhoneNumber = (phone: string): string => {
 };
 
 export default function MemberDashboard() {
-    const [profile, setProfile] = useState<MemberProfile | null>(null);
-    const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+    const [profile, setProfile] = useState<MemberDashboardProfile | null>(null);
+    const [attendance, setAttendance] = useState<MemberAttendanceItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [isEditing, setIsEditing] = useState(false);
     const [saving, setSaving] = useState(false);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
     const [showScannerModal, setShowScannerModal] = useState(false);
-    const [showExpandModal, setShowExpandModal] = useState(false); // Modal for expanded profile view
+    const [showExpandModal, setShowExpandModal] = useState(false);
 
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
@@ -59,7 +42,6 @@ export default function MemberDashboard() {
     const [occupationDetail, setOccupationDetail] = useState('');
 
     const router = useRouter();
-    const supabase = createClient();
 
     useEffect(() => {
         const fetchMemberData = async () => {
@@ -69,19 +51,16 @@ export default function MemberDashboard() {
                 return;
             }
 
-            const { data: profileData, error: profileError } = await supabase
-                .from('profiles')
-                .select('*')
-                .eq('id', memberId)
-                .single();
+            const data = await getMemberDashboardData(memberId);
 
-            if (profileError || !profileData) {
+            if (!data.success || !data.profile) {
                 localStorage.removeItem('didache_member_id');
                 router.push('/auth/member/login');
                 return;
             }
 
-            setProfile(profileData as MemberProfile);
+            const profileData = data.profile;
+            setProfile(profileData);
             setFirstName(profileData.first_name || '');
             setLastName(profileData.last_name || '');
             setGender(profileData.gender || 'Male');
@@ -93,18 +72,12 @@ export default function MemberDashboard() {
             setOccupationType(profileData.occupation_type || 'student');
             setOccupationDetail(profileData.occupation_detail || '');
 
-            const { data: attendanceData } = await supabase
-                .from('attendance')
-                .select('*')
-                .eq('user_id', memberId)
-                .order('session_date', { ascending: false });
-
-            setAttendance((attendanceData as AttendanceRecord[]) || []);
+            setAttendance(data.attendance || []);
             setLoading(false);
         };
 
         void fetchMemberData();
-    }, [router, supabase]);
+    }, [router]);
 
     const handleUpdateProfile = async (e: React.SyntheticEvent) => {
         e.preventDefault();
@@ -112,46 +85,58 @@ export default function MemberDashboard() {
         setSuccessMsg(null);
 
         const memberId = localStorage.getItem('didache_member_id');
+        if (!memberId) {
+            setSaving(false);
+            router.push('/auth/member/login');
+            return;
+        }
+
         const cleanEmail = email.trim() !== '' ? email.trim() : null;
         const cleanPhone = normalizePhoneNumber(phoneNumber);
         const cleanWhatsapp = whatsappNumber.trim() ? normalizePhoneNumber(whatsappNumber) : cleanPhone;
+        const cleanFirstName = firstName.trim();
+        const cleanLastName = lastName.trim();
+        const cleanAddress = homeAddress.trim();
+        const cleanOccDetail = occupationDetail.trim();
 
-        const { error } = await supabase
-            .from('profiles')
-            .update({
-                first_name: firstName.trim(),
-                last_name: lastName.trim(),
-                gender: gender,
-                marital_status: maritalStatus,
-                whatsapp_number: cleanWhatsapp,
-                phone_number: cleanPhone,
-                email: cleanEmail,
-                home_address: homeAddress.trim(),
-                occupation_type: occupationType,
-                occupation_detail: occupationDetail.trim(),
-            })
-            .eq('id', memberId);
+        const res = await updateMemberDashboardProfile({
+            memberId,
+            firstName: cleanFirstName,
+            lastName: cleanLastName,
+            gender,
+            maritalStatus,
+            whatsappNumber: cleanWhatsapp,
+            phoneNumber: cleanPhone,
+            email: cleanEmail,
+            homeAddress: cleanAddress,
+            occupationType,
+            occupationDetail: cleanOccDetail,
+        });
 
-        if (error) {
-            window.alert(`Failed to update profile: ${error.message}`);
+        if (!res.success) {
+            window.alert(`Failed to update profile: ${res.error || 'Unknown error'}`);
         } else {
             setSuccessMsg('Profile updated successfully!');
             setIsEditing(false);
-            localStorage.setItem('didache_member_name', `${firstName} ${lastName}`);
+            localStorage.setItem('didache_member_name', `${cleanFirstName} ${cleanLastName}`.trim());
 
-            setProfile((prev) => prev ? {
-                ...prev,
-                first_name: firstName.trim(),
-                last_name: lastName.trim(),
-                gender: gender,
-                marital_status: maritalStatus,
-                whatsapp_number: cleanWhatsapp,
-                phone_number: cleanPhone,
-                email: cleanEmail || undefined,
-                home_address: homeAddress.trim(),
-                occupation_type: occupationType,
-                occupation_detail: occupationDetail.trim(),
-            } : null);
+            setProfile((prev) =>
+                prev
+                    ? {
+                        ...prev,
+                        first_name: cleanFirstName,
+                        last_name: cleanLastName,
+                        gender,
+                        marital_status: maritalStatus,
+                        whatsapp_number: cleanWhatsapp,
+                        phone_number: cleanPhone,
+                        email: cleanEmail,
+                        home_address: cleanAddress,
+                        occupation_type: occupationType,
+                        occupation_detail: cleanOccDetail,
+                    }
+                    : null
+            );
         }
         setSaving(false);
     };
@@ -452,7 +437,10 @@ export default function MemberDashboard() {
                 </div>
 
                 {/* Testable Analytics Component */}
-                <MemberAnalyticsTestable attendanceHistory={attendance} profileCreatedAt={profile?.created_at} />
+                <MemberAnalyticsTestable
+                    attendanceHistory={attendance}
+                    profileCreatedAt={profile?.created_at || undefined}
+                />
             </main>
 
             {/* EXPANDED PROFILE VIEW MODAL */}

@@ -2,17 +2,32 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import { registerMemberProfile } from '@/app/actions/attendance';
 import { User, Phone, MessageSquare, Briefcase, MapPin, CheckCircle, ArrowLeft, Mail, Users, Sparkles, WifiOff } from 'lucide-react';
 import Footer from '@/Components/Footer';
 import LoadingSpinner from '@/Components/LoadingSpinner';
-import { DidacheGeometricIcon } from "@/Components/DidacheIcon";
-import { recordAttendance } from '@/lib/offlineSync';
+import { DidacheGeometricIcon } from '@/Components/DidacheIcon';
+import { recordAttendance, syncOfflineQueue } from '@/lib/offlineSync';
 
-// Utility to normalize telephone strings for rigorous lookup safety
 const normalizePhoneNumber = (phone: string): string => {
     return phone.trim().replace(/[\s\-()]/g, '');
 };
+
+const toDateKey = (raw?: string | null): string => {
+    if (!raw) return new Date().toISOString().slice(0, 10);
+    return raw.slice(0, 10);
+};
+
+function createOfflineUuid(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        const v = c === 'x' ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+    });
+}
 
 function RegisterForm() {
     const [firstName, setFirstName] = useState('');
@@ -32,7 +47,9 @@ function RegisterForm() {
     const [loading, setLoading] = useState(false);
     const [redirecting, setRedirecting] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
-    const [isOfflineMode, setIsOfflineMode] = useState<boolean>(!navigator.onLine);
+    const [isOfflineMode, setIsOfflineMode] = useState<boolean>(
+        typeof navigator !== 'undefined' ? !navigator.onLine : false
+    );
 
     const [isRegisteredAndCheckedIn, setIsRegisteredAndCheckedIn] = useState(false);
     const [isDirectRegisterSuccess, setIsDirectRegisterSuccess] = useState(false);
@@ -41,10 +58,16 @@ function RegisterForm() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const rawDateParam = searchParams.get('date');
-    const supabase = createClient();
 
     useEffect(() => {
-        const handleOnlineStatus = () => setIsOfflineMode(!navigator.onLine);
+        const handleOnlineStatus = () => {
+            const offline = !navigator.onLine;
+            setIsOfflineMode(offline);
+            if (!offline) {
+                void syncOfflineQueue();
+            }
+        };
+
         window.addEventListener('online', handleOnlineStatus);
         window.addEventListener('offline', handleOnlineStatus);
         return () => {
@@ -54,23 +77,8 @@ function RegisterForm() {
     }, []);
 
     useEffect(() => {
-        setLoading(false);
-        setRedirecting(false);
-        setIsRegisteredAndCheckedIn(false);
-        setIsDirectRegisterSuccess(false);
-        setErrorMsg(null);
-        setFirstName('');
-        setLastName('');
-        setPhoneNumber('');
-        setWhatsappNumber('');
-        setEmail('');
-        setHomeAddress('');
-        setOccupationDetail('');
-    }, []);
-
-    useEffect(() => {
-        if (rawDateParam) {
-            localStorage.setItem('didache_qr_date', rawDateParam);
+        if (rawDateParam && typeof window !== 'undefined') {
+            localStorage.setItem('didache_qr_date', toDateKey(rawDateParam));
         }
     }, [rawDateParam]);
 
@@ -80,108 +88,100 @@ function RegisterForm() {
         setErrorMsg(null);
 
         try {
+            const cleanFirst = firstName.trim();
+            const cleanLast = lastName.trim();
             const cleanPhone = normalizePhoneNumber(phoneNumber);
             const cleanWhatsapp = whatsappNumber.trim() ? normalizePhoneNumber(whatsappNumber) : cleanPhone;
-            const cleanEmail = email.trim() !== '' ? email.trim() : null;
+            const cleanEmail = email.trim() !== '' ? email.trim().toLowerCase() : null;
 
             let formattedDOB: string | null = null;
             if (dobMonth && dobDay) {
-                const yr = dobYear ? dobYear : '1900';
-                formattedDOB = `${yr}-${dobMonth.padStart(2, '0')}-${dobDay.padStart(2, '0')}`;
+                formattedDOB = dobYear
+                    ? `${dobYear}-${dobMonth.padStart(2, '0')}-${dobDay.padStart(2, '0')}`
+                    : `${dobMonth.padStart(2, '0')}-${dobDay.padStart(2, '0')}`;
             }
+
+            const storedDate = typeof window !== 'undefined' ? localStorage.getItem('didache_qr_date') : null;
+            const activeDate = rawDateParam || storedDate;
+            const normalizedDate = activeDate ? toDateKey(activeDate) : null;
+            const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
 
             let newProfileId = '';
 
-            if (navigator.onLine) {
-                let orConditions = `phone_number.eq.${cleanPhone},whatsapp_number.eq.${cleanPhone},phone_number.eq.${cleanWhatsapp},whatsapp_number.eq.${cleanWhatsapp}`;
-                if (cleanEmail) {
-                    orConditions += `,email.eq.${cleanEmail}`;
-                }
+            if (isOnline) {
+                const res = await registerMemberProfile({
+                    firstName: cleanFirst,
+                    lastName: cleanLast,
+                    gender,
+                    maritalStatus,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: cleanWhatsapp,
+                    email: cleanEmail,
+                    dob: formattedDOB,
+                    occupationType,
+                    occupationDetail: occupationDetail.trim() || '',
+                    homeAddress: homeAddress.trim() || '',
+                    sessionDate: normalizedDate,
+                });
 
-                const { data: existingProfile } = await supabase
-                    .from('profiles')
-                    .select('id, first_name, last_name, phone_number, whatsapp_number, email')
-                    .or(orConditions)
-                    .maybeSingle();
-
-                if (existingProfile) {
-                    if (existingProfile.email === cleanEmail && cleanEmail) {
-                        setErrorMsg(`An account with email ${cleanEmail} already exists. Please sign in!`);
-                    } else {
-                        setErrorMsg(`An account with this phone/WhatsApp number already exists for ${existingProfile.first_name} ${existingProfile.last_name}. Please sign in instead!`);
-                    }
+                if (!res.success) {
+                    setErrorMsg(res.duplicateMessage || res.error || 'Problem creating profile.');
                     setLoading(false);
                     return;
                 }
 
-                const { data: newProfile, error } = await supabase
-                    .from('profiles')
-                    .insert({
-                        first_name: firstName.trim(),
-                        last_name: lastName.trim(),
-                        gender: gender,
+                newProfileId = res.profileId || '';
+                if (typeof window !== 'undefined') {
+                    if (newProfileId) localStorage.setItem('didache_member_id', newProfileId);
+                    localStorage.setItem('didache_member_name', `${cleanFirst} ${cleanLast}`.trim());
+                    localStorage.setItem('didache_member_phone', cleanPhone);
+                }
+
+                if (normalizedDate) {
+                    setTotalVisits(res.totalVisits || 1);
+                    setIsRegisteredAndCheckedIn(true);
+                    setLoading(false);
+                    return;
+                }
+            } else {
+                newProfileId = createOfflineUuid();
+                if (typeof window !== 'undefined') {
+                    const offlineProfiles = JSON.parse(localStorage.getItem('didache_offline_profiles') || '[]');
+                    offlineProfiles.push({
+                        id: newProfileId,
+                        first_name: cleanFirst,
+                        last_name: cleanLast,
+                        gender,
                         marital_status: maritalStatus,
                         phone_number: cleanPhone,
                         whatsapp_number: cleanWhatsapp,
                         email: cleanEmail,
-                        dob: formattedDOB,
+                        date_of_birth: formattedDOB,
                         occupation_type: occupationType,
                         occupation_detail: occupationDetail.trim() || null,
                         home_address: homeAddress.trim() || null,
-                    })
-                    .select()
-                    .single();
+                        created_at: new Date().toISOString(),
+                        synced: false,
+                    });
+                    localStorage.setItem('didache_offline_profiles', JSON.stringify(offlineProfiles));
+                    localStorage.setItem('didache_member_id', newProfileId);
+                    localStorage.setItem('didache_member_name', `${cleanFirst} ${cleanLast}`.trim());
+                    localStorage.setItem('didache_member_phone', cleanPhone);
+                }
 
-                if (error || !newProfile) {
-                    setErrorMsg(error?.message || 'Problem creating profile.');
+                if (normalizedDate) {
+                    await recordAttendance(newProfileId, undefined, normalizedDate);
+                    setTotalVisits(1);
+                    setIsRegisteredAndCheckedIn(true);
                     setLoading(false);
                     return;
                 }
-                newProfileId = newProfile.id;
-            } else {
-                // Offline fallback: generate local UUID and cache locally
-                newProfileId = 'offline_' + Date.now();
-                const offlineProfiles = JSON.parse(localStorage.getItem('didache_offline_profiles') || '[]');
-                offlineProfiles.push({
-                    id: newProfileId,
-                    first_name: firstName.trim(),
-                    last_name: lastName.trim(),
-                    phone_number: cleanPhone,
-                    whatsapp_number: cleanWhatsapp,
-                    email: cleanEmail,
-                    created_at: new Date().toISOString(),
-                    synced: false
-                });
-                localStorage.setItem('didache_offline_profiles', JSON.stringify(offlineProfiles));
-            }
-
-            localStorage.setItem('didache_member_id', newProfileId);
-            localStorage.setItem('didache_member_name', `${firstName.trim()} ${lastName.trim()}`);
-
-            const activeDate = rawDateParam || (typeof window !== 'undefined' ? localStorage.getItem('didache_qr_date') : null);
-
-            if (activeDate) {
-                if (navigator.onLine) {
-                    await supabase.from('attendance').insert([
-                        {
-                            user_id: newProfileId,
-                            session_date: activeDate,
-                            checked_in_at: new Date().toISOString(),
-                        }
-                    ]);
-                } else {
-                    await recordAttendance(newProfileId, undefined, activeDate);
-                }
-
-                setTotalVisits(1);
-                setIsRegisteredAndCheckedIn(true);
-                setLoading(false);
-                return;
             }
 
             setLoading(false);
-            setRedirecting(true);
+            setIsDirectRegisterSuccess(true);
             setTimeout(() => {
+                setRedirecting(true);
                 router.push('/member/dashboard');
             }, 800);
         } catch (err: unknown) {
@@ -224,12 +224,14 @@ function RegisterForm() {
 
                 <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
+                        type="button"
                         onClick={() => router.push('/member/dashboard')}
                         className="rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2.5 text-xs font-semibold text-white shadow transition cursor-pointer"
                     >
                         Dashboard
                     </button>
                     <button
+                        type="button"
                         onClick={() => router.push('/')}
                         className="rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
                     >
@@ -260,12 +262,14 @@ function RegisterForm() {
 
                 <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
+                        type="button"
                         onClick={() => router.push('/member/dashboard')}
                         className="rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2.5 text-xs font-semibold text-white shadow transition cursor-pointer"
                     >
                         Dashboard
                     </button>
                     <button
+                        type="button"
                         onClick={() => router.push('/')}
                         className="rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
                     >
@@ -288,7 +292,13 @@ function RegisterForm() {
             {errorMsg && (
                 <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-400 flex items-center justify-between">
                     <span>{errorMsg}</span>
-                    <button onClick={() => setErrorMsg(null)} className="text-red-300 hover:text-white cursor-pointer">✕</button>
+                    <button
+                        type="button"
+                        onClick={() => setErrorMsg(null)}
+                        className="text-red-300 hover:text-white cursor-pointer"
+                    >
+                        ✕
+                    </button>
                 </div>
             )}
 
@@ -523,6 +533,7 @@ export default function MemberRegisterPage() {
         <div className="min-h-screen flex flex-col justify-between p-4 sm:p-6 lg:p-12 max-w-2xl mx-auto">
             <div>
                 <button
+                    type="button"
                     onClick={handleBack}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-emerald-400 mb-6 transition cursor-pointer"
                 >

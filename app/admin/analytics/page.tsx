@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Search, SlidersHorizontal, ChevronLeft, ChevronRight, Sliders } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import { getExecutiveAnalyticsData } from '@/app/actions/admin';
 import LoadingSpinner from '@/Components/LoadingSpinner';
 import { DidacheGeometricIcon } from '@/Components/DidacheIcon';
 import { computeMonthlyMetrics, computeQuarterlyMetrics, computeYearlyMetrics, GuestAttendanceRecord } from '@/lib/analytics/admin/engine';
@@ -16,7 +16,6 @@ import YearlyView from '@/Components/admin/analytics/YearlyView';
 
 export default function ExecutiveAnalyticsDashboard() {
     const router = useRouter();
-    const supabase = createClient();
     const [loading, setLoading] = useState<boolean>(true);
     const [activeTab, setActiveTab] = useState<'daily' | 'monthly' | 'quarterly' | 'yearly'>('monthly');
 
@@ -36,22 +35,17 @@ export default function ExecutiveAnalyticsDashboard() {
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
-            const [mRes, aRes, gaRes, gpRes] = await Promise.all([
-                supabase.from('profiles').select('*'),
-                supabase.from('attendance').select('*'),
-                supabase.from('guest_attendance').select('*'),
-                supabase.from('guest_profiles').select('*'),
-            ]);
+            const data = await getExecutiveAnalyticsData();
 
-            if (mRes.data) setMembers(mRes.data as MemberProfile[]);
-            if (aRes.data) setAttendance(aRes.data as AttendanceRecord[]);
-            if (gaRes.data) setGuestAttendance(gaRes.data as GuestAttendanceRecord[]);
-            if (gpRes.data) setGuestProfiles(gpRes.data as GuestProfile[]);
+            setMembers(data.members);
+            setAttendance(data.attendance);
+            setGuestAttendance(data.guestAttendance as GuestAttendanceRecord[]);
+            setGuestProfiles(data.guestProfiles);
             setLoading(false);
         };
 
         void fetchData();
-    }, [supabase]);
+    }, []);
 
     if (loading) {
         return <LoadingSpinner text="Loading Executive Analytics Engine..." icon={DidacheGeometricIcon} />;

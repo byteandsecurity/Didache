@@ -1,21 +1,41 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { Edit2, Trash2, X, Calendar, Filter, UserCheck, Phone, Search, RefreshCw, ChevronLeft, ChevronRight, ArrowUpDown, CheckSquare, Square, Eye, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
-import { GuestProfile } from "@/types/admin";
-
-interface AttendanceLog {
-    session_date: string;
-    checked_in_at: string;
-}
+import {
+    Edit2,
+    Trash2,
+    X,
+    Calendar,
+    Filter,
+    UserCheck,
+    Phone,
+    Search,
+    RefreshCw,
+    ChevronLeft,
+    ChevronRight,
+    ArrowUpDown,
+    CheckSquare,
+    Square,
+    Eye,
+    AlertTriangle,
+    CheckCircle2,
+} from 'lucide-react';
+import {
+    getGuestVisitHistory,
+    upgradeGuestToMember,
+    demoteGuestFromMember,
+    updateGuestProfile,
+    adminManualGuestCheckIn,
+    deleteGuestProfiles,
+    GuestAttendanceLogItem,
+} from '@/app/actions/admin';
+import { GuestProfile } from '@/types/admin';
 
 interface GuestManagementProps {
     guests: GuestProfile[];
     onRefresh: () => void;
 }
 
-// Reusable Confirmation Modal Component
 interface ConfirmationModalProps {
     isOpen: boolean;
     title?: string;
@@ -78,20 +98,15 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
     const [searchQuery, setSearchQuery] = useState<string>('');
     const [sortOption, setSortOption] = useState<'newest' | 'earliest' | 'firstname' | 'lastname'>('newest');
 
-    // Pagination States
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [pageSize, setPageSize] = useState<number>(5);
 
-    // Upgraded Guests Table Collapse State
     const [showUpgradedSection, setShowUpgradedSection] = useState<boolean>(false);
 
-    // Selection State for Bulk Deletion
     const [selectedGuestIds, setSelectedGuestIds] = useState<string[]>([]);
 
-    // Toast Feedback Banner State
     const [actionMsg, setActionMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-    // Modals States
     const [selectedGuest, setSelectedGuest] = useState<GuestProfile | null>(null);
     const [isEditingGuest, setIsEditingGuest] = useState<boolean>(false);
     const [editGuestName, setEditGuestName] = useState<string>('');
@@ -100,17 +115,14 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
     const [editFirstAttended, setEditFirstAttended] = useState<string>('');
     const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
 
-    // Guest Manual Sign-In State
     const todayISO = new Date().toISOString().split('T')[0];
     const [manualCheckInDate, setManualCheckInDate] = useState<string>(todayISO);
     const [signingGuestId, setSigningGuestId] = useState<string | null>(null);
 
-    // Visit Dates History Modal States
     const [viewingVisitDatesGuest, setViewingVisitDatesGuest] = useState<GuestProfile | null>(null);
-    const [visitHistoryLogs, setVisitHistoryLogs] = useState<AttendanceLog[]>([]);
+    const [visitHistoryLogs, setVisitHistoryLogs] = useState<GuestAttendanceLogItem[]>([]);
     const [loadingHistory, setLoadingHistory] = useState<boolean>(false);
 
-    // Confirmation Modal Configs
     const [deleteModalConfig, setDeleteModalConfig] = useState<{ isOpen: boolean; ids: string[]; isBulk: boolean }>({
         isOpen: false,
         ids: [],
@@ -122,34 +134,23 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
     const [signInConfirmModalOpen, setSignInConfirmModalOpen] = useState<boolean>(false);
     const [guestToSignIn, setGuestToSignIn] = useState<GuestProfile | null>(null);
 
-    const supabase = createClient();
-
-    // Fetch real historical attendance dates from guest_attendance table safely
     const fetchVisitHistory = useCallback(async (guestId: string) => {
         setLoadingHistory(true);
-        const { data, error } = await supabase
-            .from('guest_attendance')
-            .select('session_date, checked_in_at')
-            .eq('guest_id', guestId)
-            .order('session_date', { ascending: false });
-
-        if (!error && data) {
-            setVisitHistoryLogs(data as AttendanceLog[]);
-        } else {
-            setVisitHistoryLogs([]);
-        }
+        const logs = await getGuestVisitHistory(guestId);
+        setVisitHistoryLogs(logs);
         setLoadingHistory(false);
-    }, [supabase]);
+    }, []);
 
     useEffect(() => {
         if (viewingVisitDatesGuest) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             void fetchVisitHistory(viewingVisitDatesGuest.id);
         } else {
+
             setVisitHistoryLogs([]);
         }
     }, [viewingVisitDatesGuest, fetchVisitHistory]);
 
-    // 1. Separate Active Guests from Upgraded Members
     const activeGuestsList = useMemo(() => {
         return guests.filter((g: GuestProfile) => !g.is_converted_to_member);
     }, [guests]);
@@ -158,7 +159,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
         return guests.filter((g: GuestProfile) => g.is_converted_to_member);
     }, [guests]);
 
-    // Filter, Search, and Multi-Option Sort Active Guests
     const filteredAndSortedGuests = useMemo(() => {
         return activeGuestsList
             .filter((g: GuestProfile) => {
@@ -193,155 +193,107 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
             });
     }, [activeGuestsList, guestGenderFilter, searchQuery, selectedDate, sortOption]);
 
-    // Paginated Slice
     const totalPages = Math.ceil(filteredAndSortedGuests.length / pageSize) || 1;
     const paginatedGuests = useMemo(() => {
         const start = (currentPage - 1) * pageSize;
         return filteredAndSortedGuests.slice(start, start + pageSize);
     }, [filteredAndSortedGuests, currentPage, pageSize]);
 
-    // Handle Upgrade Guest to Full Member (Confirmed via Modal)
     const executeUpgradeGuest = async () => {
         if (!guestToUpgrade) return;
         const guest = guestToUpgrade;
         setUpgradeConfirmModalOpen(false);
 
-        const nameParts = guest.full_name.split(' ');
-        const firstName = nameParts[0] || guest.full_name;
-        const lastName = nameParts.slice(1).join(' ') || 'Member';
-
-        const { error: insertErr } = await supabase.from('profiles').insert([{
-            first_name: firstName,
-            last_name: lastName,
-            phone_number: guest.phone_number,
+        const res = await upgradeGuestToMember({
+            guestId: guest.id,
+            fullName: guest.full_name,
+            phoneNumber: guest.phone_number,
             gender: guest.gender || 'Male',
-            role: 'member',
-        }]);
+        });
 
-        if (!insertErr) {
-            await supabase.from('guest_profiles').update({ is_converted_to_member: true }).eq('id', guest.id);
+        if (res.success) {
             setActionMsg({ type: 'success', text: `Successfully upgraded ${guest.full_name} to a full member!` });
             if (onRefresh) onRefresh();
         } else {
-            setActionMsg({ type: 'error', text: `Failed to upgrade guest: ${insertErr.message}` });
+            setActionMsg({ type: 'error', text: res.error || 'Failed to upgrade guest.' });
         }
         setGuestToUpgrade(null);
         setTimeout(() => setActionMsg(null), 3000);
     };
 
-    // Handle Demote / Un-upgrade Guest Back
     const handleDemoteGuest = async (guestId: string) => {
-        const { error } = await supabase.from('guest_profiles').update({ is_converted_to_member: false }).eq('id', guestId);
-        if (!error) {
+        const res = await demoteGuestFromMember(guestId);
+        if (res.success) {
             setActionMsg({ type: 'success', text: 'Guest successfully moved back to active roster.' });
             if (onRefresh) onRefresh();
         } else {
-            setActionMsg({ type: 'error', text: `Failed to move guest back: ${error.message}` });
+            setActionMsg({ type: 'error', text: res.error || 'Failed to move guest back.' });
         }
         setTimeout(() => setActionMsg(null), 3000);
     };
 
-    // Save Guest Edits (Confirmed via Modal)
     const executeSaveGuestEdit = async () => {
         if (!selectedGuest) return;
         setIsSavingEdit(true);
         setEditConfirmModalOpen(false);
 
-        const updateData: Record<string, unknown> = {
-            full_name: editGuestName,
-            phone_number: editGuestPhone,
+        const res = await updateGuestProfile({
+            id: selectedGuest.id,
+            fullName: editGuestName,
+            phoneNumber: editGuestPhone,
             gender: editGuestGender,
-        };
-
-        if (editFirstAttended) {
-            updateData.first_attended_at = new Date(editFirstAttended).toISOString();
-        }
-
-        const { error } = await supabase.from('guest_profiles').update(updateData).eq('id', selectedGuest.id);
+            firstAttendedAt: editFirstAttended || undefined,
+        });
 
         setIsSavingEdit(false);
-        if (!error) {
+        if (res.success) {
             setIsEditingGuest(false);
             setSelectedGuest(null);
             setActionMsg({ type: 'success', text: `Successfully updated guest record for ${editGuestName}!` });
             if (onRefresh) onRefresh();
         } else {
-            setActionMsg({ type: 'error', text: `Failed to update guest: ${error.message}` });
+            setActionMsg({ type: 'error', text: res.error || 'Failed to update guest.' });
         }
         setTimeout(() => setActionMsg(null), 3000);
     };
 
-    // Admin Manual Check-In for Guest
     const executeGuestManualCheckIn = async () => {
         if (!guestToSignIn) return;
         const guest = guestToSignIn;
         setSignInConfirmModalOpen(false);
         setSigningGuestId(guest.id);
 
-        // 1. Check if already checked in for this date
-        const { data: existingLog } = await supabase
-            .from('guest_attendance')
-            .select('id')
-            .eq('guest_id', guest.id)
-            .eq('session_date', manualCheckInDate)
-            .maybeSingle();
-
-        if (existingLog) {
-            setActionMsg({ type: 'error', text: `${guest.full_name} is already signed in for ${manualCheckInDate}.` });
-            setSigningGuestId(null);
-            setGuestToSignIn(null);
-            setTimeout(() => setActionMsg(null), 3000);
-            return;
-        }
-
-        // 2. Insert attendance record
-        const { error: attError } = await supabase.from('guest_attendance').insert([{
-            guest_id: guest.id,
-            session_date: manualCheckInDate,
-            checked_in_at: new Date().toISOString(),
-        }]);
-
-        if (attError) {
-            setActionMsg({ type: 'error', text: `Failed to sign in guest: ${attError.message}` });
-            setSigningGuestId(null);
-            setGuestToSignIn(null);
-            setTimeout(() => setActionMsg(null), 3000);
-            return;
-        }
-
-        // 3. Increment attendance count on guest profile
-        const newCount = (guest.attendance_count || 0) + 1;
-        const { error: updateError } = await supabase
-            .from('guest_profiles')
-            .update({ attendance_count: newCount })
-            .eq('id', guest.id);
+        const res = await adminManualGuestCheckIn(
+            guest.id,
+            manualCheckInDate,
+            guest.attendance_count || 0
+        );
 
         setSigningGuestId(null);
         setGuestToSignIn(null);
 
-        if (!updateError) {
+        if (res.success) {
             setActionMsg({ type: 'success', text: `Successfully signed in ${guest.full_name} for session date ${manualCheckInDate}!` });
             if (onRefresh) onRefresh();
         } else {
-            setActionMsg({ type: 'error', text: `Attendance recorded, but failed to update counter: ${updateError.message}` });
+            setActionMsg({ type: 'error', text: res.error || 'Failed to sign in guest.' });
         }
         setTimeout(() => setActionMsg(null), 3000);
     };
 
-    // Execute Deletion (Single or Bulk Confirmed via Modal)
     const confirmDelete = async () => {
         const { ids } = deleteModalConfig;
         if (ids.length === 0) return;
 
-        const { error } = await supabase.from('guest_profiles').delete().in('id', ids);
+        const res = await deleteGuestProfiles(ids);
 
-        if (!error) {
+        if (res.success) {
             setSelectedGuestIds([]);
             setDeleteModalConfig({ isOpen: false, ids: [], isBulk: false });
             setActionMsg({ type: 'success', text: `Successfully deleted ${ids.length} guest record(s).` });
             if (onRefresh) onRefresh();
         } else {
-            setActionMsg({ type: 'error', text: `Failed to delete records: ${error.message}` });
+            setActionMsg({ type: 'error', text: res.error || 'Failed to delete records.' });
         }
         setTimeout(() => setActionMsg(null), 3000);
     };
@@ -370,7 +322,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
 
     return (
         <div className="space-y-4 sm:space-y-6">
-            {/* Action Feedback Banner Toast */}
             {actionMsg && (
                 <div className={`p-3 rounded-2xl border text-xs flex items-center gap-2 shadow-lg animate-in fade-in duration-200 ${
                     actionMsg.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/20 text-red-300'
@@ -380,7 +331,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
                 </div>
             )}
 
-            {/* Header Controls Bar */}
             <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 text-xs text-slate-400 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/60 pb-3">
                     <div className="space-y-0.5">
@@ -465,7 +415,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
                 </div>
             )}
 
-            {/* Mobile Responsive Card List */}
             <div className="block sm:hidden space-y-3">
                 {paginatedGuests.length > 0 ? (
                     paginatedGuests.map((g: GuestProfile) => (
@@ -507,7 +456,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
                                 </button>
                             </div>
 
-                            {/* Guest Manual Sign In Box (Mobile) */}
                             <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-2.5 space-y-1.5">
                                 <p className="font-semibold text-[11px] text-emerald-400">Sign In Guest for Session</p>
                                 <div className="flex items-center gap-2">
@@ -571,7 +519,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
                 )}
             </div>
 
-            {/* Desktop Table View */}
             <div className="hidden sm:block rounded-3xl border border-slate-800 bg-slate-900/60 shadow-xl overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
@@ -695,7 +642,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
                     </table>
                 </div>
 
-                {/* Table Footer: Pagination */}
                 <div className="flex flex-col sm:flex-row items-center justify-between p-4 border-t border-slate-800 bg-slate-950/40 text-xs text-slate-400 gap-3">
                     <div className="flex items-center gap-2">
                         <span>Show</span>
@@ -734,7 +680,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
                 </div>
             </div>
 
-            {/* Collapsible Upgraded Guests Section */}
             {upgradedGuestsList.length > 0 && (
                 <div className="rounded-3xl border border-slate-800 bg-slate-900/40 overflow-hidden shadow-lg mt-6">
                     <button
@@ -782,7 +727,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
                 </div>
             )}
 
-            {/* Edit Guest Modal */}
             {isEditingGuest && selectedGuest && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
                     <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
@@ -860,7 +804,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
                 </div>
             )}
 
-            {/* Visit Dates History Modal */}
             {viewingVisitDatesGuest && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
                     <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
@@ -905,7 +848,6 @@ export default function GuestManagement({ guests, onRefresh }: GuestManagementPr
                 </div>
             )}
 
-            {/* Confirmation Modals */}
             <ConfirmationModal
                 isOpen={deleteModalConfig.isOpen}
                 title="Confirm Record Deletion"

@@ -2,7 +2,11 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Camera, X, CheckCircle2 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import {
+    hasMemberCheckedIn,
+    checkSessionClosed,
+    logMemberAttendanceOnline,
+} from '@/app/actions/attendance';
 import { verifyUserLocation } from '@/lib/geofence';
 import { recordAttendance } from '@/lib/offlineSync';
 
@@ -21,8 +25,6 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
     const mediaStreamRef = useRef<MediaStream | null>(null);
     const scanIntervalRef = useRef<NodeJS.Timeout | null>(null);
     const processingScanRef = useRef<boolean>(false);
-
-    const supabase = createClient();
 
     const stopCamera = useCallback(() => {
         if (scanIntervalRef.current) {
@@ -79,65 +81,89 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
         const isExpired = Boolean(expiryTimestamp && !isNaN(expiryTimestamp) && Date.now() > expiryTimestamp);
 
         try {
-            // 2. CHECK IF ALREADY LOGGED IN FOR THIS SESSION FIRST
-            const { data: existingAttendance } = await supabase
-                .from('attendance')
-                .select('id')
-                .eq('user_id', memberId)
-                .eq('session_date', scannedDateStr)
-                .maybeSingle();
+            if (navigator.onLine) {
+                const sessionInfo = await checkSessionClosed(scannedDateStr);
 
-            if (existingAttendance) {
-                if (isExpired) {
-                    setSuccessMessage("ℹ️ This QR code has expired—but good news, you're already checked in for today's service!");
-                } else {
-                    setSuccessMessage('ℹ️ You have already checked in for this session!');
+                // 2. CHECK IF ALREADY LOGGED IN FOR THIS SESSION FIRST
+                const alreadyChecked = await hasMemberCheckedIn(
+                    memberId,
+                    scannedDateStr,
+                    sessionInfo.sessionId
+                );
+
+                if (alreadyChecked) {
+                    setSuccessMessage(
+                        isExpired
+                            ? "ℹ️ This QR code has expired—but good news, you're already checked in for today's service!"
+                            : 'ℹ️ You have already checked in for this session!'
+                    );
+                    setIsSuccessState(true);
+                    processingScanRef.current = false;
+                    return;
                 }
-                setIsSuccessState(true);
-                processingScanRef.current = false;
-                return;
+
+                // 3. CHECK EXPIRATION TIMESTAMP (If not checked in yet)
+                if (isExpired) {
+                    setSuccessMessage(
+                        '⏳ This QR code has expired. Please ask the teacher to generate a new QR code so you can check in.'
+                    );
+                    setIsSuccessState(true);
+                    processingScanRef.current = false;
+                    return;
+                }
+
+                // 4. VERIFY GEOFENCE LOCATION
+                setScannerStatus('Verifying location...');
+                const geoCheck = await verifyUserLocation();
+                if (!geoCheck.allowed) {
+                    setSuccessMessage(`❌ ${geoCheck.message || 'You are outside the check-in radius.'}`);
+                    setIsSuccessState(true);
+                    processingScanRef.current = false;
+                    return;
+                }
+
+                setScannerStatus(`QR Code detected for ${scannedDateStr}! Recording attendance...`);
+
+                const logResult = await logMemberAttendanceOnline(
+                    memberId,
+                    scannedDateStr,
+                    sessionInfo.sessionId
+                );
+
+                if (logResult.success) {
+                    setSuccessMessage(
+                        logResult.alreadyCheckedIn
+                            ? 'ℹ️ You have already checked in for this session!'
+                            : 'Attendance successfully recorded! God bless you!'
+                    );
+                    setIsSuccessState(true);
+                    setTimeout(() => {
+                        onClose();
+                        onSuccess();
+                        processingScanRef.current = false;
+                    }, 1200);
+                    return;
+                }
             }
 
-            // 3. CHECK EXPIRATION TIMESTAMP (If not checked in yet)
-            if (isExpired) {
-                setSuccessMessage('⏳ This QR code has expired. Please ask the teacher to generate a new QR code so you can check in.');
-                setIsSuccessState(true);
-                processingScanRef.current = false;
-                return;
-            }
-
-            // 4. VERIFY GEOFENCE LOCATION
-            setScannerStatus('Verifying location...');
-            const geoCheck = await verifyUserLocation();
-            if (!geoCheck.allowed) {
-                setSuccessMessage(`❌ ${geoCheck.message || "You are outside the check-in radius."}`);
-                setIsSuccessState(true);
-                processingScanRef.current = false;
-                return;
-            }
-
-            setScannerStatus(`QR Code detected for ${scannedDateStr}! Recording attendance...`);
-
-            const { data: existingSession } = await supabase
-                .from('sessions')
-                .select('id')
-                .eq('session_date', scannedDateStr)
-                .maybeSingle();
-
-            const targetSessionId = existingSession?.id || scannedDateStr;
-
-            // Use robust offline-resilient attendance recording utility
-            const result = await recordAttendance(memberId, targetSessionId);
-
+            // Offline or server fallback via offline queue
+            const result = await recordAttendance(memberId, undefined, scannedDateStr);
             if (result.success) {
-                setSuccessMessage(result.offline ? '💾 Saved offline. Will sync when online!' : 'Attendance successfully recorded! God bless you!');
+                setSuccessMessage(
+                    result.offline
+                        ? '💾 Saved offline. Will sync when online!'
+                        : 'Attendance successfully recorded! God bless you!'
+                );
+                setIsSuccessState(true);
                 setTimeout(() => {
                     onClose();
                     onSuccess();
+                    processingScanRef.current = false;
                 }, 1200);
-            } else {
-                setSuccessMessage('Error recording attendance.');
+                return;
             }
+
+            setSuccessMessage('Error recording attendance.');
         } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : 'Failed to record attendance.';
             setSuccessMessage(`Error: ${msg}`);
@@ -145,7 +171,7 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
 
         setIsSuccessState(true);
         processingScanRef.current = false;
-    }, [supabase, onClose, onSuccess]);
+    }, [onClose, onSuccess]);
 
     const startCamera = useCallback(async () => {
         setScannerStatus('Starting camera...');

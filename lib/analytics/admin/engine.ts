@@ -143,6 +143,13 @@ export function formatDateLabel(dateStr: string): string {
     }
 }
 
+function toDateKey(raw: unknown): string {
+    if (!raw) return '';
+    if (typeof raw === 'string') return raw.slice(0, 10);
+    if (raw instanceof Date) return raw.toISOString().slice(0, 10);
+    return '';
+}
+
 export function computeDailyMetrics(
     dateStr: string,
     members: MemberProfile[],
@@ -155,17 +162,21 @@ export function computeDailyMetrics(
     const isFuture = new Date(dateStr).getTime() > new Date(todayStr).getTime();
     const isToday = dateStr === todayStr;
 
-    const activeMembers = members.filter(m => !m.is_deleted && (!m.created_at || m.created_at.slice(0, 10) <= dateStr));
+    const activeMembers = members.filter(m => {
+        if (m.is_deleted) return false;
+        const createdKey = toDateKey(m.created_at);
+        return !createdKey || createdKey <= dateStr;
+    });
     const totalMembers = activeMembers.length;
 
     const presentMemberIds = new Set(
         attendance
-            .filter(a => (a.session_date || '').slice(0, 10) === dateStr)
+            .filter(a => toDateKey(a.session_date) === dateStr)
             .map(a => a.user_id || a.profile_id)
     );
 
     const present = activeMembers.filter(m => presentMemberIds.has(m.id)).length;
-    const todayGuestAtt = guestAttendance.filter(g => (g.session_date || '').slice(0, 10) === dateStr);
+    const todayGuestAtt = guestAttendance.filter(g => toDateKey(g.session_date) === dateStr);
     const visitors = todayGuestAtt.length;
 
     if (isFuture) {
@@ -193,12 +204,18 @@ export function computeDailyMetrics(
 
     const status = isToday && present === 0 && visitors === 0 ? 'Ongoing' : 'Completed';
     const absent = Math.max(0, totalMembers - present);
-    const newMembers = activeMembers.filter(m => m.created_at && m.created_at.slice(0, 10) === dateStr).length;
+    const newMembers = activeMembers.filter(m => toDateKey(m.created_at) === dateStr).length;
 
     const firstTimers = todayGuestAtt.filter(g => {
         const allVisitsForGuest = guestAttendance.filter(ga => ga.guest_id === g.guest_id);
-        const earliestVisit = allVisitsForGuest.reduce((earliest, curr) => curr.session_date < earliest ? curr.session_date : earliest, allVisitsForGuest[0]?.session_date);
-        return earliestVisit?.slice(0, 10) === dateStr;
+        const earliestVisit = allVisitsForGuest.reduce(
+            (earliest, curr) => {
+                const currKey = toDateKey(curr.session_date);
+                return currKey && (!earliest || currKey < earliest) ? currKey : earliest;
+            },
+            ''
+        );
+        return earliestVisit === dateStr;
     }).length;
 
     const totalInRoom = present + visitors;
@@ -263,14 +280,22 @@ export function computeMonthlyMetrics(
     const currentMonthKey = new Date().toISOString().slice(0, 7);
     const status = monthKey === currentMonthKey ? 'Ongoing' : monthKey > currentMonthKey ? 'Not Yet - No Data' : 'Completed';
 
-    const totalMembersStart = members.filter(m => !m.is_deleted && m.created_at && m.created_at.slice(0, 7) < monthKey).length;
-    const totalMembersEnd = members.filter(m => !m.is_deleted && m.created_at && m.created_at.slice(0, 7) <= monthKey).length;
+    const totalMembersStart = members.filter(m => {
+        if (m.is_deleted) return false;
+        const createdMonth = toDateKey(m.created_at).slice(0, 7);
+        return Boolean(createdMonth) && createdMonth < monthKey;
+    }).length;
+    const totalMembersEnd = members.filter(m => {
+        if (m.is_deleted) return false;
+        const createdMonth = toDateKey(m.created_at).slice(0, 7);
+        return Boolean(createdMonth) && createdMonth <= monthKey;
+    }).length;
     const monthlyGrowthRate = totalMembersStart > 0 ? Number((((totalMembersEnd - totalMembersStart) / totalMembersStart) * 100).toFixed(1)) : 0;
 
     const averagePresent = completedSundaysCount > 0 ? Number((completedCards.reduce((acc, c) => acc + c.present, 0) / completedSundaysCount).toFixed(1)) : 0;
     const averageAttendanceRate = completedSundaysCount > 0 ? Number((completedCards.reduce((acc, c) => acc + c.attendanceRate, 0) / completedSundaysCount).toFixed(1)) : 0;
 
-    const monthGuestAtt = guestAttendance.filter(g => (g.session_date || '').slice(0, 7) === monthKey);
+    const monthGuestAtt = guestAttendance.filter(g => toDateKey(g.session_date).slice(0, 7) === monthKey);
     const totalVisitorVisits = monthGuestAtt.length;
     const uniqueVisitors = new Set(monthGuestAtt.map(g => g.guest_id)).size;
     const averageVisitorsPerSunday = completedSundaysCount > 0 ? Number((totalVisitorVisits / completedSundaysCount).toFixed(1)) : 0;
@@ -285,13 +310,19 @@ export function computeMonthlyMetrics(
     const repeatVisitorsCount = visitorsCameTwice + visitorsCameThreePlus;
     const repeatRate = uniqueVisitors > 0 ? Number(((repeatVisitorsCount / uniqueVisitors) * 100).toFixed(1)) : 0;
 
-    const totalNewMembers = members.filter(m => m.created_at && m.created_at.slice(0, 7) === monthKey).length;
+    const totalNewMembers = members.filter(m => toDateKey(m.created_at).slice(0, 7) === monthKey).length;
     const visitorConversionMonth = uniqueVisitors > 0 ? Number(((totalNewMembers / uniqueVisitors) * 100).toFixed(1)) : 0;
 
     const firstTimersCount = monthGuestAtt.filter(g => {
         const allVisits = guestAttendance.filter(ga => ga.guest_id === g.guest_id);
-        const earliest = allVisits.reduce((min, curr) => curr.session_date < min ? curr.session_date : min, allVisits[0]?.session_date);
-        return earliest?.slice(0, 7) === monthKey;
+        const earliest = allVisits.reduce(
+            (min, curr) => {
+                const currKey = toDateKey(curr.session_date);
+                return currKey && (!min || currKey < min) ? currKey : min;
+            },
+            ''
+        );
+        return earliest.slice(0, 7) === monthKey;
     }).length;
     const returningVisitorsCount = Math.max(0, uniqueVisitors - firstTimersCount);
 
@@ -314,7 +345,7 @@ export function computeMonthlyMetrics(
     });
 
     attendance.forEach(a => {
-        const aMonth = (a.session_date || '').slice(0, 7);
+        const aMonth = toDateKey(a.session_date).slice(0, 7);
         const userId = a.user_id || a.profile_id;
         if (aMonth === monthKey && userId && memberAttendanceCounts[userId] !== undefined) {
             memberAttendanceCounts[userId]++;
@@ -401,7 +432,7 @@ export function computeQuarterlyMetrics(
 
     const totalVisitorVisitsQuarter = monthlyCards.reduce((acc, m) => acc + m.totalVisitorVisits, 0);
     const quarterGuestAtt = guestAttendance.filter(g => {
-        const qMonth = (g.session_date || '').slice(0, 7);
+        const qMonth = toDateKey(g.session_date).slice(0, 7);
         return monthKeys.some(mk => mk.key === qMonth);
     });
     const uniqueVisitorsQuarter = new Set(quarterGuestAtt.map(g => g.guest_id)).size;

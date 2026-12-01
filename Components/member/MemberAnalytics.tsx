@@ -15,11 +15,18 @@ interface MemberAnalyticsProps {
     profileCreatedAt?: string;
 }
 
+function toLocalDateStr(d: Date): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
 export default function MemberAnalytics({ attendanceHistory, profileCreatedAt }: MemberAnalyticsProps) {
     const now = new Date();
     const currentYear = now.getFullYear();
-    const currentMonthIdx = now.getMonth(); // 0-11
-    const todayDateOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const currentMonthIdx = now.getMonth();
+    const todayStr = toLocalDateStr(now);
 
     const [selectedYear, setSelectedYear] = useState<number>(currentYear);
     const [selectedMonth, setSelectedMonth] = useState<number>(currentMonthIdx);
@@ -29,48 +36,42 @@ export default function MemberAnalytics({ attendanceHistory, profileCreatedAt }:
         'July', 'August', 'September', 'October', 'November', 'December'
     ];
 
-    // Compute all Sundays for the selected Year & Month (Production Sunday-Only Restriction)
     const sundayDatesInMonth = useMemo(() => {
         const sundays: string[] = [];
         const date = new Date(selectedYear, selectedMonth, 1);
 
         while (date.getMonth() === selectedMonth) {
-            if (date.getDay() === 0) { // Sunday
-                const yearStr = date.getFullYear();
-                const monthStr = String(date.getMonth() + 1).padStart(2, '0');
-                const dayStr = String(date.getDate()).padStart(2, '0');
-                sundays.push(`${yearStr}-${monthStr}-${dayStr}`);
+            if (date.getDay() === 0) {
+                sundays.push(toLocalDateStr(date));
             }
             date.setDate(date.getDate() + 1);
         }
         return sundays;
     }, [selectedYear, selectedMonth]);
 
-    // Map checked-in status for calculated Sundays
     const attendedDatesSet = useMemo(() => {
-        return new Set(attendanceHistory.map((att) => att.session_date));
+        return new Set(attendanceHistory.map((att) => att.session_date.slice(0, 10)));
     }, [attendanceHistory]);
 
-    // Check if selected month is entirely before profile creation
+    const profileCreatedDateStr = useMemo(() => {
+        if (!profileCreatedAt) return null;
+        const parsed = new Date(profileCreatedAt);
+        return Number.isNaN(parsed.getTime()) ? null : toLocalDateStr(parsed);
+    }, [profileCreatedAt]);
+
     const isMonthBeforeMembership = useMemo(() => {
-        if (!profileCreatedAt) return false;
-        const profileDate = new Date(profileCreatedAt);
-        const selectedMonthLastDay = new Date(selectedYear, selectedMonth + 1, 0);
-        return selectedMonthLastDay < new Date(profileDate.getFullYear(), profileDate.getMonth(), profileDate.getDate());
-    }, [profileCreatedAt, selectedYear, selectedMonth]);
+        if (!profileCreatedDateStr) return false;
+        const lastDayOfSelectedMonth = toLocalDateStr(new Date(selectedYear, selectedMonth + 1, 0));
+        return lastDayOfSelectedMonth < profileCreatedDateStr;
+    }, [profileCreatedDateStr, selectedYear, selectedMonth]);
 
     const attendedCountInMonth = useMemo(() => {
         if (isMonthBeforeMembership) return 0;
         return sundayDatesInMonth.filter((sDate) => {
-            if (profileCreatedAt) {
-                const sObj = new Date(sDate);
-                const pObj = new Date(profileCreatedAt);
-                const pDateOnly = new Date(pObj.getFullYear(), pObj.getMonth(), pObj.getDate());
-                if (sObj < pDateOnly) return false;
-            }
+            if (profileCreatedDateStr && sDate < profileCreatedDateStr) return false;
             return attendedDatesSet.has(sDate);
         }).length;
-    }, [sundayDatesInMonth, attendedDatesSet, isMonthBeforeMembership, profileCreatedAt]);
+    }, [sundayDatesInMonth, attendedDatesSet, isMonthBeforeMembership, profileCreatedDateStr]);
 
     return (
         <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6 shadow-xl space-y-6">
@@ -82,7 +83,6 @@ export default function MemberAnalytics({ attendanceHistory, profileCreatedAt }:
                     <p className="text-xs text-slate-400">Review your Sunday School engagement history</p>
                 </div>
 
-                {/* Multi-Year and Month Selection Dropdowns */}
                 <div className="flex items-center gap-2">
                     <select
                         value={selectedMonth}
@@ -106,7 +106,6 @@ export default function MemberAnalytics({ attendanceHistory, profileCreatedAt }:
                 </div>
             </div>
 
-            {/* Scorecard Metric Banner */}
             <div className="grid grid-cols-2 gap-4">
                 <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-center">
                     <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Attendance Rate</span>
@@ -125,7 +124,6 @@ export default function MemberAnalytics({ attendanceHistory, profileCreatedAt }:
                 </div>
             </div>
 
-            {/* Sunday Service Log Cards Grid */}
             <div className="space-y-2">
                 <span className="text-xs font-semibold text-slate-300">
                     Services Breakdown for {monthNames[selectedMonth]} {selectedYear}
@@ -139,14 +137,15 @@ export default function MemberAnalytics({ attendanceHistory, profileCreatedAt }:
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                         {sundayDatesInMonth.map((sundayDate) => {
-                            const sundayObj = new Date(sundayDate);
-                            const profileDateObj = profileCreatedAt ? new Date(profileCreatedAt) : null;
-                            const profileDateOnly = profileDateObj ? new Date(profileDateObj.getFullYear(), profileDateObj.getMonth(), profileDateObj.getDate()) : null;
+                            const [y, m, d] = sundayDate.split('-').map(Number);
+                            const displayDate = new Date(y, m - 1, d);
 
-                            const isBeforeAccountCreation = profileDateOnly && sundayObj < profileDateOnly;
+                            const isBeforeAccountCreation = Boolean(
+                                profileCreatedDateStr && sundayDate < profileCreatedDateStr
+                            );
                             const isAttended = attendedDatesSet.has(sundayDate);
-                            const isFuture = sundayObj > todayDateOnly;
-                            const isToday = sundayObj.getTime() === todayDateOnly.getTime();
+                            const isFuture = sundayDate > todayStr;
+                            const isToday = sundayDate === todayStr;
 
                             let cardStyle = 'border-slate-800 bg-slate-950 text-slate-400';
                             let statusBadge = null;
@@ -196,7 +195,7 @@ export default function MemberAnalytics({ attendanceHistory, profileCreatedAt }:
                                     <div className="flex items-center gap-2">
                                         <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
                                         <span>
-                                            {sundayObj.toLocaleDateString(undefined, {
+                                            {displayDate.toLocaleDateString(undefined, {
                                                 weekday: 'short',
                                                 month: 'short',
                                                 day: 'numeric'

@@ -1,11 +1,31 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Search, Eye, Trash2, X, Calendar, Filter, Users, RefreshCw, ChevronLeft, ChevronRight, UserCheck, RotateCcw, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import {
+    Search,
+    Eye,
+    Trash2,
+    X,
+    Calendar,
+    Filter,
+    Users,
+    RefreshCw,
+    ChevronLeft,
+    ChevronRight,
+    UserCheck,
+    RotateCcw,
+    AlertTriangle,
+    CheckCircle2,
+} from 'lucide-react';
+import {
+    updateMemberProfile,
+    softDeleteMember,
+    restoreMemberProfile,
+    adminManualMemberCheckIn,
+} from '@/app/actions/admin';
 import { MemberProfile, AttendanceRecord, SessionRecord } from '@/types/admin';
 
-const ALLOW_ANYDAY_ROSTER_TESTING = true; // Toggle to false when done testing for production
+const ALLOW_ANYDAY_ROSTER_TESTING = true;
 
 interface MemberRosterProps {
     members?: MemberProfile[];
@@ -14,7 +34,6 @@ interface MemberRosterProps {
     onRefresh?: () => void;
 }
 
-// Reusable Confirmation Modal Component
 interface ConfirmationModalProps {
     isOpen: boolean;
     title?: string;
@@ -76,21 +95,16 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
     const [memberSortBy, setMemberSortBy] = useState<'first_name' | 'last_name' | 'gender'>('first_name');
     const [memberGenderFilter, setMemberGenderFilter] = useState<'all' | 'Male' | 'Female'>('all');
 
-    // Default 5 Items Per Page
     const [pageSize, setPageSize] = useState<number>(5);
     const [currentPage, setCurrentPage] = useState<number>(1);
 
-    // Trash Bin State
     const [showTrashBin, setShowTrashBin] = useState<boolean>(false);
 
-    // Toast Feedback Banner State
     const [actionMsg, setActionMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-    // Confirmation Modal States
     const [memberToDelete, setMemberToDelete] = useState<MemberProfile | null>(null);
     const [editConfirmModalOpen, setEditConfirmModalOpen] = useState<boolean>(false);
 
-    // Today's YYYY-MM-DD helper for max-date validation
     const getTodayISO = () => {
         const today = new Date();
         const y = today.getFullYear();
@@ -101,7 +115,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
 
     const todayISO = getTodayISO();
 
-    // Dynamic default month calculation
     const currentYearMonth = useMemo(() => {
         const now = new Date();
         const y = now.getFullYear();
@@ -111,7 +124,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
 
     const [selectedRosterMonth, setSelectedRosterMonth] = useState<string>(currentYearMonth);
 
-    // Member Profile Details & Edit State
     const [selectedMember, setSelectedMember] = useState<MemberProfile | null>(null);
     const [isEditingMember, setIsEditingMember] = useState(false);
     const [editFirstName, setEditFirstName] = useState('');
@@ -127,14 +139,12 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
     const [editOccupationDetail, setEditOccupationDetail] = useState('');
     const [isSavingEdit, setIsSavingEdit] = useState(false);
 
-    // Admin Manual Check-In State
     const [manualCheckInDate, setManualCheckInDate] = useState<string>(todayISO);
     const [manualCheckInMsg, setManualCheckInMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-    // Dynamic Month Generator
     const availableMonths = useMemo(() => {
         const list = [];
-        const startDate = new Date(2026, 8, 1); // September 2026
+        const startDate = new Date(2026, 8, 1);
         const endDate = new Date();
         endDate.setMonth(endDate.getMonth() + 12);
 
@@ -174,8 +184,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
         return columnDates;
     }, [selectedRosterMonth]);
 
-    const supabase = createClient();
-
     const normalizeDateStr = (rawDate: unknown): string => {
         if (!rawDate) return '';
         if (typeof rawDate === 'string') return rawDate.slice(0, 10);
@@ -205,49 +213,40 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
         });
     };
 
-    // Step 1: Trigger confirmation modal for edit save
     const handleSaveMemberEditRequest = (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (!selectedMember) return;
         setEditConfirmModalOpen(true);
     };
 
-    // Step 2: Executed when admin confirms profile edit inside modal
     const executeSaveMemberEdit = async () => {
         if (!selectedMember) return;
         setIsSavingEdit(true);
         setEditConfirmModalOpen(false);
 
-        const updatePayload: Record<string, unknown> = {
-            first_name: editFirstName,
-            last_name: editLastName,
+        const res = await updateMemberProfile({
+            id: selectedMember.id,
+            firstName: editFirstName,
+            lastName: editLastName,
             email: editEmail || null,
-            phone_number: editPhone,
-            whatsapp_number: editWhatsapp || editPhone,
-            home_address: editAddress,
+            phoneNumber: editPhone,
+            whatsappNumber: editWhatsapp || editPhone,
+            homeAddress: editAddress,
             gender: editGender,
-            marital_status: editMaritalStatus,
-            occupation_type: editOccupationType,
-            occupation_detail: editOccupationDetail,
-        };
-
-        if (editDob) {
-            updatePayload.dob = editDob;
-        }
-
-        const { error } = await supabase
-            .from('profiles')
-            .update(updatePayload)
-            .eq('id', selectedMember.id);
+            maritalStatus: editMaritalStatus,
+            dob: editDob || undefined,
+            occupationType: editOccupationType || undefined,
+            occupationDetail: editOccupationDetail || undefined,
+        });
 
         setIsSavingEdit(false);
-        if (!error) {
+        if (res.success) {
             setIsEditingMember(false);
             setSelectedMember(null);
             setActionMsg({ type: 'success', text: `Successfully updated member profile for ${editFirstName} ${editLastName}!` });
             if (onRefresh) onRefresh();
         } else {
-            setActionMsg({ type: 'error', text: `Failed to update profile: ${error.message}` });
+            setActionMsg({ type: 'error', text: res.error || 'Failed to update profile.' });
         }
         setTimeout(() => setActionMsg(null), 3000);
     };
@@ -255,26 +254,26 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
     const confirmMoveToTrash = async () => {
         if (!memberToDelete) return;
 
-        const { error } = await supabase.from('profiles').update({ is_deleted: true, deleted_at: new Date().toISOString() }).eq('id', memberToDelete.id);
-        if (!error) {
+        const res = await softDeleteMember(memberToDelete.id);
+        if (res.success) {
             setActionMsg({ type: 'success', text: `Successfully moved ${memberToDelete.first_name} ${memberToDelete.last_name} to trash bin.` });
             setMemberToDelete(null);
             setSelectedMember(null);
             if (onRefresh) onRefresh();
         } else {
-            setActionMsg({ type: 'error', text: `Failed to move member to trash: ${error.message}` });
+            setActionMsg({ type: 'error', text: res.error || 'Failed to move member to trash.' });
             setMemberToDelete(null);
         }
         setTimeout(() => setActionMsg(null), 3000);
     };
 
     const handleRestoreMember = async (memberId: string) => {
-        const { error } = await supabase.from('profiles').update({ is_deleted: false, deleted_at: null }).eq('id', memberId);
-        if (!error) {
+        const res = await restoreMemberProfile(memberId);
+        if (res.success) {
             setActionMsg({ type: 'success', text: 'Member profile successfully restored from trash.' });
             if (onRefresh) onRefresh();
         } else {
-            setActionMsg({ type: 'error', text: `Failed to restore member: ${error.message}` });
+            setActionMsg({ type: 'error', text: res.error || 'Failed to restore member.' });
         }
         setTimeout(() => setActionMsg(null), 3000);
     };
@@ -295,16 +294,10 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
             return;
         }
 
-        const { error } = await supabase.from('attendance').insert([
-            {
-                user_id: targetMember.id,
-                session_date: manualCheckInDate,
-                checked_in_at: new Date().toISOString(),
-            }
-        ]);
+        const res = await adminManualMemberCheckIn(targetMember.id, manualCheckInDate);
 
-        if (error) {
-            setManualCheckInMsg({ type: 'error', text: `Sign-in failed: ${error.message}` });
+        if (!res.success) {
+            setManualCheckInMsg({ type: 'error', text: res.error || 'Sign-in failed.' });
         } else {
             setManualCheckInMsg({ type: 'success', text: `Successfully signed in ${targetMember.first_name} for ${manualCheckInDate}!` });
             setActionMsg({ type: 'success', text: `Successfully signed in ${targetMember.first_name} for ${manualCheckInDate}!` });
@@ -342,7 +335,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
 
     return (
         <div className="space-y-4">
-            {/* Success/Error Banner Toast */}
             {actionMsg && (
                 <div className={`p-3 rounded-2xl border text-xs flex items-center gap-2 shadow-lg animate-in fade-in duration-200 ${
                     actionMsg.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/20 text-red-300'
@@ -352,7 +344,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                 </div>
             )}
 
-            {/* Legend */}
             <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-2.5 text-[10px] text-slate-300">
                 <div className="flex items-center justify-between pb-1 border-b border-slate-800/50">
                     <span className="font-semibold text-white flex items-center gap-1">
@@ -373,7 +364,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                 </div>
             </div>
 
-            {/* Controls Bar */}
             <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 text-xs text-slate-400 space-y-3">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/60">
                     <div className="space-y-0.5">
@@ -453,7 +443,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                 </div>
             </div>
 
-            {/* Desktop Table View */}
             <div className="hidden sm:block rounded-3xl border border-slate-800 bg-slate-900/60 shadow-xl overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
@@ -557,7 +546,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                     </table>
                 </div>
 
-                {/* Pagination */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-t border-slate-800 bg-slate-950/40 text-xs text-slate-400">
                     <div className="flex items-center gap-2">
                         <span>Show</span>
@@ -611,7 +599,7 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                         <p className="text-xs text-slate-400">Members removed in the last 30 days can be restored below:</p>
                         {deletedMembers.length > 0 ? (
                             <div className="space-y-2">
-                                {deletedMembers.map((dm) => (
+                                {deletedMembers.map((dm: MemberProfile) => (
                                     <div key={dm.id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-800 bg-slate-950 text-xs">
                                         <div>
                                             <span className="font-bold text-white">{dm.first_name} {dm.last_name}</span>
@@ -633,7 +621,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                 )}
             </div>
 
-            {/* High Z-Index Delete Confirmation Modal */}
             <ConfirmationModal
                 isOpen={memberToDelete !== null}
                 title="Move to Trash Bin"
@@ -644,7 +631,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                 onClose={() => setMemberToDelete(null)}
             />
 
-            {/* Profile Edit Confirmation Modal */}
             <ConfirmationModal
                 isOpen={editConfirmModalOpen}
                 title="Confirm Profile Update"
@@ -656,7 +642,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                 onClose={() => setEditConfirmModalOpen(false)}
             />
 
-            {/* Member Details Modal */}
             {selectedMember && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 overflow-y-auto">
                     <div className="w-full max-w-lg rounded-3xl border border-slate-800 bg-slate-900 p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
@@ -692,7 +677,6 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                                     <div className="flex justify-between py-1"><span className="text-slate-400">Member Since</span><span className="font-semibold text-white">{selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleDateString() : 'N/A'}</span></div>
                                 </div>
 
-                                {/* Manual Sign In Box */}
                                 <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2">
                                     <label className="block text-[11px] font-bold text-emerald-400">Manual Attendance Sign-In</label>
                                     <div className="flex items-center gap-2">

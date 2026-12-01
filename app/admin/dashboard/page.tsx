@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import { getAdminDashboardData } from '@/app/actions/admin';
+import { logoutAdmin } from '@/app/actions/adminAuth';
 import {
     ShieldCheck, QrCode, Users, LogOut, Calendar, UserPlus,
     UserCheck, Shield, Cake, RefreshCw, AlertTriangle, CheckCircle2
@@ -84,7 +85,6 @@ function ConfirmationModal({
 
 export default function AdminDashboard() {
     const router = useRouter();
-    const supabase = createClient();
 
     // 1. Lazy state initializer to load saved tab without synchronous effect setState
     const [activeTab, setActiveTab] = useState<AdminTab>(() => {
@@ -116,51 +116,27 @@ export default function AdminDashboard() {
     const [showAddModal, setShowAddModal] = useState(false);
     const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
-    // Optimized parallel data fetch using Promise.all
+    // Parallel Neon fetch via Server Action
     const fetchDashboardData = useCallback(async () => {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session) {
+        const storedEmail = typeof window !== 'undefined' ? localStorage.getItem('didache_admin_email') : null;
+        const payload = await getAdminDashboardData(storedEmail);
+
+        if (!payload.authorized || !payload.adminProfile) {
+            await logoutAdmin();
+            localStorage.removeItem('didache_admin_email');
             router.push('/auth/admin/login');
             return;
         }
 
-        const { data: profile } = await supabase
-            .from('admin_profiles')
-            .select('*')
-            .eq('id', session.user.id)
-            .single();
-
-        if (!profile) {
-            await supabase.auth.signOut();
-            router.push('/auth/admin/login');
-            return;
-        }
-
-        setAdminProfile(profile);
-
-        // Execute all table queries concurrently in parallel for maximum speed
-        const [
-            { data: memberData },
-            { data: guestData },
-            { data: staffData },
-            { data: sessionData },
-            { data: attendanceData }
-        ] = await Promise.all([
-            supabase.from('profiles').select('*').order('first_name', { ascending: true }),
-            supabase.from('guest_profiles').select('*').order('created_at', { ascending: false }),
-            supabase.from('admin_profiles').select('*').order('role', { ascending: false }),
-            supabase.from('sessions').select('*').order('session_date', { ascending: false }),
-            supabase.from('attendance').select('*')
-        ]);
-
-        setMembers(memberData || []);
-        setGuests(guestData || []);
-        setAdminList(staffData || []);
-        setSessions(sessionData || []);
-        setAttendance(attendanceData || []);
+        setAdminProfile(payload.adminProfile);
+        setMembers(payload.members);
+        setGuests(payload.guests);
+        setAdminList(payload.adminList);
+        setSessions(payload.sessions);
+        setAttendance(payload.attendance);
 
         setLoading(false);
-    }, [router, supabase]);
+    }, [router]);
 
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -178,8 +154,10 @@ export default function AdminDashboard() {
 
     const executeLogout = async () => {
         setLogoutConfirmOpen(false);
-        await supabase.auth.signOut();
+        await logoutAdmin();
         localStorage.removeItem('didache_admin_name');
+        localStorage.removeItem('didache_admin_role');
+        localStorage.removeItem('didache_admin_email');
         localStorage.removeItem('didache_admin_active_tab');
         router.push('/auth/admin/login');
     };
@@ -188,16 +166,24 @@ export default function AdminDashboard() {
         return <LoadingSpinner text="Loading Admin Console." icon={ShieldCheck} />;
     }
 
-    const upgradeEligibleGuests = guests.filter((g) => !g.is_converted_to_member && (g.attendance_count >= 3 || (g.total_visits || 0) >= 3));
+    const upgradeEligibleGuests = guests.filter(
+        (g) => !g.is_converted_to_member && (g.attendance_count >= 3 || (g.total_visits || 0) >= 3)
+    );
 
     return (
         <div className="min-h-screen flex flex-col justify-between p-3 sm:p-6 lg:p-12 max-w-7xl mx-auto overflow-x-hidden space-y-4">
             {/* Success/Error Banner Toast */}
             {actionMsg && (
                 <div className={`p-3 rounded-2xl border text-xs flex items-center gap-2 shadow-lg animate-in fade-in duration-200 ${
-                    actionMsg.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/20 text-red-300'
+                    actionMsg.type === 'success'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-red-500/10 border-red-500/20 text-red-300'
                 }`}>
-                    {actionMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                    {actionMsg.type === 'success' ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    ) : (
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                    )}
                     <span className="font-semibold">{actionMsg.text}</span>
                 </div>
             )}
@@ -268,7 +254,9 @@ export default function AdminDashboard() {
                                 key={tab.id}
                                 onClick={() => handleTabChange(tab.id as AdminTab)}
                                 className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
-                                    isActive ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20' : 'bg-slate-900/60 border border-slate-800 text-slate-400 hover:text-slate-200'
+                                    isActive
+                                        ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20'
+                                        : 'bg-slate-900/60 border border-slate-800 text-slate-400 hover:text-slate-200'
                                 }`}
                             >
                                 <Icon className="w-4 h-4 shrink-0" />
@@ -289,7 +277,12 @@ export default function AdminDashboard() {
                     <OverviewAnalytics members={members} guests={guests} attendance={attendance} sessions={sessions} />
                 )}
                 {activeTab === 'roster' && (
-                    <MemberRoster members={members} attendance={attendance} sessions={sessions} onRefresh={handleDelayedRefresh} />
+                    <MemberRoster
+                        members={members}
+                        attendance={attendance}
+                        sessions={sessions}
+                        onRefresh={handleDelayedRefresh}
+                    />
                 )}
                 {activeTab === 'guests' && (
                     <GuestManagement guests={guests} onRefresh={handleDelayedRefresh} />

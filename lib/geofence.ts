@@ -1,3 +1,17 @@
+export interface AllowedLocation {
+    name: string;
+    latitude: number;
+    longitude: number;
+    radiusMeters: number;
+}
+
+export interface LocationVerificationResult {
+    allowed: boolean;
+    distance: number;
+    locationName?: string;
+    message?: string;
+}
+
 // Calculate distance between two GPS coordinates using the Haversine formula (Returns meters)
 export function getDistanceFromLatLonInMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371000; // Radius of Earth in meters
@@ -13,7 +27,7 @@ export function getDistanceFromLatLonInMeters(lat1: number, lon1: number, lat2: 
 }
 
 // Define authorized locations (Church + Test / Home Location)
-const ALLOWED_LOCATIONS = [
+const ALLOWED_LOCATIONS: AllowedLocation[] = [
     {
         name: "Main Venue (Church)",
         latitude: 6.569404,     // Church latitude
@@ -32,16 +46,15 @@ const ALLOWED_LOCATIONS = [
 const IS_TESTING_MODE = true;
 
 // Async utility to verify browser geolocation against multiple venue bounds
-export async function verifyUserLocation(): Promise<{ allowed: boolean; distance: number; message?: string }> {
+export async function verifyUserLocation(): Promise<LocationVerificationResult> {
     return new Promise((resolve) => {
-        // If testing mode is active, bypass GPS checks during development
         if (IS_TESTING_MODE && process.env.NODE_ENV === 'development') {
             console.log("⚠️ Geofencing Test Mode Active: Bypassing strict GPS checks.");
-            resolve({ allowed: true, distance: 0 });
+            resolve({ allowed: true, distance: 0, locationName: "Test Mode Bypass" });
             return;
         }
 
-        if (!navigator.geolocation) {
+        if (typeof window === 'undefined' || !navigator.geolocation) {
             resolve({ allowed: false, distance: 0, message: "Geolocation is not supported by your browser." });
             return;
         }
@@ -51,9 +64,8 @@ export async function verifyUserLocation(): Promise<{ allowed: boolean; distance
                 const userLat = position.coords.latitude;
                 const userLon = position.coords.longitude;
 
-                // Check user's distance against ALL allowed locations
                 let closestDistance = Infinity;
-                let isWithinAnyLocation = false;
+                let matchedLocation: AllowedLocation | null = null;
 
                 for (const loc of ALLOWED_LOCATIONS) {
                     const distance = getDistanceFromLatLonInMeters(userLat, userLon, loc.latitude, loc.longitude);
@@ -61,17 +73,21 @@ export async function verifyUserLocation(): Promise<{ allowed: boolean; distance
                         closestDistance = distance;
                     }
                     if (distance <= loc.radiusMeters) {
-                        isWithinAnyLocation = true;
+                        matchedLocation = loc;
                         break;
                     }
                 }
 
+                const roundedDistance = Number.isFinite(closestDistance) ? Math.round(closestDistance) : 0;
+                const isWithinAnyLocation = matchedLocation !== null;
+
                 resolve({
                     allowed: isWithinAnyLocation,
-                    distance: Math.round(closestDistance),
+                    distance: roundedDistance,
+                    locationName: matchedLocation?.name,
                     message: isWithinAnyLocation
                         ? undefined
-                        : `You are approximately ${Math.round(closestDistance)}m away from authorized premises.`
+                        : `You are approximately ${roundedDistance}m away from authorized premises.`
                 });
             },
             (error) => {

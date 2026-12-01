@@ -3,30 +3,29 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/client';
+import {
+    findMemberByPhoneOrWhatsApp,
+    loginAndLogMemberAttendance,
+    type MemberLoginProfile,
+} from '@/app/actions/attendance';
 import { Phone, ArrowRight, ArrowLeft, Sparkles, CheckCircle2, WifiOff } from 'lucide-react';
 import { DidacheGeometricIcon } from '@/Components/DidacheIcon';
 import LoadingSpinner from '@/Components/LoadingSpinner';
 import Footer from '@/Components/Footer';
-import { recordAttendance } from '@/lib/offlineSync';
+import { recordAttendance, syncOfflineQueue } from '@/lib/offlineSync';
 
-interface MemberProfile {
-    id: string;
-    first_name: string;
-    last_name: string;
-    phone_number: string;
-    whatsapp_number?: string;
-}
-
-// Utility to normalize telephone strings for rigorous lookup safety
 const normalizePhoneNumber = (phone: string): string => {
     return phone.trim().replace(/[\s\-()]/g, '');
+};
+
+const toDateKey = (raw?: string | null): string => {
+    if (!raw) return new Date().toISOString().slice(0, 10);
+    return raw.slice(0, 10);
 };
 
 function MemberLoginForm() {
     const router = useRouter();
     const searchParams = useSearchParams();
-    const supabase = createClient();
 
     const rawDateParam = searchParams.get('date');
 
@@ -34,16 +33,25 @@ function MemberLoginForm() {
     const [loading, setLoading] = useState(false);
     const [navigating, setNavigating] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
-    const [isOfflineMode, setIsOfflineMode] = useState<boolean>(!navigator.onLine);
+    const [isOfflineMode, setIsOfflineMode] = useState<boolean>(
+        typeof navigator !== 'undefined' ? !navigator.onLine : false
+    );
 
     const [isCheckedIn, setIsCheckedIn] = useState(false);
     const [isDirectLoginSuccess, setIsDirectLoginSuccess] = useState(false);
     const [alreadyCheckedInToday, setAlreadyCheckedInToday] = useState(false);
-    const [memberProfile, setMemberProfile] = useState<MemberProfile | null>(null);
+    const [memberProfile, setMemberProfile] = useState<MemberLoginProfile | null>(null);
     const [totalVisits, setTotalVisits] = useState(1);
 
     useEffect(() => {
-        const handleOnlineStatus = () => setIsOfflineMode(!navigator.onLine);
+        const handleOnlineStatus = () => {
+            const offline = !navigator.onLine;
+            setIsOfflineMode(offline);
+            if (!offline) {
+                void syncOfflineQueue();
+            }
+        };
+
         window.addEventListener('online', handleOnlineStatus);
         window.addEventListener('offline', handleOnlineStatus);
         return () => {
@@ -53,18 +61,8 @@ function MemberLoginForm() {
     }, []);
 
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setLoading(false);
-        setNavigating(false);
-        setIsCheckedIn(false);
-        setIsDirectLoginSuccess(false);
-        setPhoneNumber('');
-        setErrorMsg(null);
-    }, []);
-
-    useEffect(() => {
-        if (rawDateParam) {
-            localStorage.setItem('didache_qr_date', rawDateParam);
+        if (rawDateParam && typeof window !== 'undefined') {
+            localStorage.setItem('didache_qr_date', toDateKey(rawDateParam));
         }
     }, [rawDateParam]);
 
@@ -81,34 +79,44 @@ function MemberLoginForm() {
                 return;
             }
 
-            let profile: MemberProfile | null = null;
+            const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+            let profile: MemberLoginProfile | null = null;
 
-            if (navigator.onLine) {
-                const { data, error } = await supabase
-                    .from('profiles')
-                    .select('id, first_name, last_name, phone_number, whatsapp_number')
-                    .or(`phone_number.eq.${cleanPhone},whatsapp_number.eq.${cleanPhone}`)
-                    .maybeSingle();
+            if (isOnline) {
+                const lookup = await findMemberByPhoneOrWhatsApp(cleanPhone);
 
-                if (error || !data) {
-                    setErrorMsg('No profile found with this phone or WhatsApp number. Click "Register" below to create your account.');
+                if (!lookup.success) {
+                    setErrorMsg(lookup.error || 'Could not verify profile. Please try again.');
                     setLoading(false);
                     return;
                 }
-                profile = data as MemberProfile;
+
+                if (!lookup.profile) {
+                    setErrorMsg(
+                        'No profile found with this phone or WhatsApp number. Click "Register" below to create your account.'
+                    );
+                    setLoading(false);
+                    return;
+                }
+
+                profile = lookup.profile;
             } else {
-                // Offline fallback lookup from cached localStorage session if available
-                const cachedId = localStorage.getItem('didache_member_id');
-                const cachedName = localStorage.getItem('didache_member_name');
-                if (cachedId) {
+                const cachedId = typeof window !== 'undefined' ? localStorage.getItem('didache_member_id') : null;
+                const cachedName = typeof window !== 'undefined' ? localStorage.getItem('didache_member_name') : null;
+                const cachedPhone = typeof window !== 'undefined' ? localStorage.getItem('didache_member_phone') : null;
+
+                if (cachedId && (!cachedPhone || normalizePhoneNumber(cachedPhone) === cleanPhone)) {
+                    const nameParts = (cachedName || 'Member').trim().split(/\s+/);
                     profile = {
                         id: cachedId,
-                        first_name: cachedName ? cachedName.split(' ')[0] : 'Member',
-                        last_name: cachedName ? cachedName.split(' ')[1] || '' : '',
-                        phone_number: cleanPhone
+                        first_name: nameParts[0] || 'Member',
+                        last_name: nameParts.slice(1).join(' ') || '',
+                        phone_number: cleanPhone,
                     };
                 } else {
-                    setErrorMsg('You are offline and no cached profile was found on this device. Please connect to the venue network or register.');
+                    setErrorMsg(
+                        'You are offline and no matching cached profile was found on this device. Please connect to the internet or register.'
+                    );
                     setLoading(false);
                     return;
                 }
@@ -120,75 +128,68 @@ function MemberLoginForm() {
                 return;
             }
 
-            localStorage.setItem('didache_member_id', profile.id);
-            localStorage.setItem('didache_member_name', `${profile.first_name} ${profile.last_name}`);
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('didache_member_id', profile.id);
+                localStorage.setItem(
+                    'didache_member_name',
+                    `${profile.first_name} ${profile.last_name}`.trim()
+                );
+                localStorage.setItem('didache_member_phone', cleanPhone);
+            }
+
             setPhoneNumber('');
 
-            const activeScanDate = rawDateParam || (typeof window !== 'undefined' ? localStorage.getItem('didache_qr_date') : null);
+            const storedDate = typeof window !== 'undefined' ? localStorage.getItem('didache_qr_date') : null;
+            const activeScanDate = rawDateParam || storedDate;
 
             if (activeScanDate) {
-                if (navigator.onLine) {
-                    const { data: existingAttendance } = await supabase
-                        .from('attendance')
-                        .select('id')
-                        .eq('user_id', profile.id)
-                        .eq('session_date', activeScanDate)
-                        .maybeSingle();
+                const normalizedDate = toDateKey(activeScanDate);
 
-                    if (existingAttendance) {
-                        const { count: realCount } = await supabase
-                            .from('attendance')
-                            .select('id', { count: 'exact', head: true })
-                            .eq('user_id', profile.id);
+                if (isOnline) {
+                    const attResult = await loginAndLogMemberAttendance(profile.id, normalizedDate);
 
+                    if (!attResult.success) {
+                        await recordAttendance(profile.id, undefined, normalizedDate);
                         setMemberProfile(profile);
-                        setTotalVisits(realCount || 1);
-                        setAlreadyCheckedInToday(true);
+                        setTotalVisits(1);
+                        setAlreadyCheckedInToday(false);
                         setIsCheckedIn(true);
                         setLoading(false);
                         return;
                     }
 
-                    await supabase.from('attendance').insert([
-                        {
-                            user_id: profile.id,
-                            session_date: activeScanDate,
-                            checked_in_at: new Date().toISOString(),
-                        }
-                    ]);
-
-                    const { count: updatedCount } = await supabase
-                        .from('attendance')
-                        .select('id', { count: 'exact', head: true })
-                        .eq('user_id', profile.id);
-
                     setMemberProfile(profile);
-                    setTotalVisits(updatedCount || 1);
-                    setAlreadyCheckedInToday(false);
-                    setIsCheckedIn(true);
-                    setLoading(false);
-                    return;
-                } else {
-                    // Offline attendance queuing
-                    await recordAttendance(profile.id, undefined, activeScanDate);
-                    setMemberProfile(profile);
-                    setTotalVisits(1);
-                    setAlreadyCheckedInToday(false);
+                    setTotalVisits(attResult.totalVisits);
+                    setAlreadyCheckedInToday(attResult.alreadyCheckedInToday);
                     setIsCheckedIn(true);
                     setLoading(false);
                     return;
                 }
-            } else {
+
+                await recordAttendance(profile.id, undefined, normalizedDate);
                 setMemberProfile(profile);
-                setIsDirectLoginSuccess(true);
+                setTotalVisits(1);
+                setAlreadyCheckedInToday(false);
+                setIsCheckedIn(true);
                 setLoading(false);
                 return;
             }
+
+            setMemberProfile(profile);
+            setIsDirectLoginSuccess(true);
+            setLoading(false);
         } catch (err: unknown) {
             const message = err instanceof Error ? err.message : 'Login failed.';
             setErrorMsg(message);
             setLoading(false);
         }
+    };
+
+    const goToDashboard = () => {
+        setNavigating(true);
+        setIsCheckedIn(false);
+        setIsDirectLoginSuccess(false);
+        router.push('/member/dashboard');
     };
 
     if (navigating) {
@@ -205,7 +206,11 @@ function MemberLoginForm() {
                 <div className="space-y-1">
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 uppercase tracking-wider">
                         <Sparkles className="w-3 h-3" />
-                        {isOfflineMode ? 'Saved Offline (Will Sync)' : alreadyCheckedInToday ? 'Already Checked In Today' : 'Attendance Logged'}
+                        {isOfflineMode
+                            ? 'Saved Offline (Will Sync)'
+                            : alreadyCheckedInToday
+                                ? 'Already Checked In Today'
+                                : 'Attendance Logged'}
                     </span>
                     <h2 className="text-xl font-bold text-white">Welcome back, {memberProfile.first_name}!</h2>
                     <p className="text-xs text-slate-300 leading-relaxed">
@@ -224,16 +229,14 @@ function MemberLoginForm() {
 
                 <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
-                        onClick={() => {
-                            setNavigating(true);
-                            setIsCheckedIn(false);
-                            setTimeout(() => router.push('/member/dashboard'), 400);
-                        }}
+                        type="button"
+                        onClick={goToDashboard}
                         className="rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2.5 text-xs font-semibold text-white shadow transition cursor-pointer"
                     >
                         Dashboard
                     </button>
                     <button
+                        type="button"
                         onClick={() => {
                             setIsCheckedIn(false);
                             router.push('/');
@@ -267,16 +270,14 @@ function MemberLoginForm() {
 
                 <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
-                        onClick={() => {
-                            setNavigating(true);
-                            setIsDirectLoginSuccess(false);
-                            setTimeout(() => router.push('/member/dashboard'), 400);
-                        }}
+                        type="button"
+                        onClick={goToDashboard}
                         className="rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2.5 text-xs font-semibold text-white shadow transition cursor-pointer"
                     >
                         Dashboard
                     </button>
                     <button
+                        type="button"
                         onClick={() => {
                             setIsDirectLoginSuccess(false);
                             router.push('/');
@@ -302,7 +303,13 @@ function MemberLoginForm() {
             {errorMsg && (
                 <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-400 flex items-center justify-between">
                     <span>{errorMsg}</span>
-                    <button onClick={() => setErrorMsg(null)} className="text-red-300 hover:text-white cursor-pointer">✕</button>
+                    <button
+                        type="button"
+                        onClick={() => setErrorMsg(null)}
+                        className="text-red-300 hover:text-white cursor-pointer"
+                    >
+                        ✕
+                    </button>
                 </div>
             )}
 
@@ -341,7 +348,7 @@ function MemberLoginForm() {
 
                 <div className="pt-2 text-center">
                     <Link
-                        href={rawDateParam ? `/auth/member/register?date=${rawDateParam}` : '/auth/member/register'}
+                        href={rawDateParam ? `/auth/member/register?date=${encodeURIComponent(toDateKey(rawDateParam))}` : '/auth/member/register'}
                         className="text-xs text-emerald-400 hover:underline"
                     >
                         Don&apos;t have a profile yet? Register here
@@ -356,7 +363,9 @@ export default function MemberLoginPage() {
     const router = useRouter();
 
     const handleBack = () => {
-        localStorage.removeItem('didache_qr_date');
+        if (typeof window !== 'undefined') {
+            localStorage.removeItem('didache_qr_date');
+        }
         router.push('/');
     };
 
@@ -364,6 +373,7 @@ export default function MemberLoginPage() {
         <div className="min-h-screen flex flex-col justify-between p-4 sm:p-6 lg:p-12 max-w-md mx-auto">
             <div>
                 <button
+                    type="button"
                     onClick={handleBack}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-emerald-400 mb-6 transition cursor-pointer"
                 >

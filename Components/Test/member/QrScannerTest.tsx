@@ -2,7 +2,11 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Camera, X, CheckCircle2, Beaker } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import {
+    hasMemberCheckedIn,
+    checkSessionClosed,
+    logMemberAttendanceOnline,
+} from '@/app/actions/attendance';
 import { recordAttendance } from '@/lib/offlineSync';
 
 interface QrScannerProps {
@@ -21,8 +25,6 @@ export default function QrScannerTestable({ isOpen, onClose, onSuccess }: QrScan
     const mediaStreamRef = useRef<MediaStream | null>(null);
     const scanIntervalRef = useRef<NodeJS.Timeout | null>(null);
     const processingScanRef = useRef<boolean>(false);
-
-    const supabase = createClient();
 
     const stopCamera = useCallback(() => {
         if (scanIntervalRef.current) {
@@ -51,39 +53,61 @@ export default function QrScannerTestable({ isOpen, onClose, onSuccess }: QrScan
         setScannerStatus(`QR Code detected for ${scannedDateStr}! Recording attendance...`);
 
         try {
-            const { data: existingAttendance } = await supabase
-                .from('attendance')
-                .select('id')
-                .eq('user_id', memberId)
-                .eq('session_date', scannedDateStr)
-                .maybeSingle();
+            if (navigator.onLine) {
+                const sessionInfo = await checkSessionClosed(scannedDateStr);
+                const alreadyChecked = await hasMemberCheckedIn(
+                    memberId,
+                    scannedDateStr,
+                    sessionInfo.sessionId
+                );
 
-            if (existingAttendance) {
-                setSuccessMessage('ℹ️ You have already checked in for this session!');
-                setIsSuccessState(true);
-                processingScanRef.current = false;
-                return;
+                if (alreadyChecked) {
+                    setSuccessMessage('ℹ️ You have already checked in for this session!');
+                    setIsSuccessState(true);
+                    processingScanRef.current = false;
+                    return;
+                }
+
+                const logResult = await logMemberAttendanceOnline(
+                    memberId,
+                    scannedDateStr,
+                    sessionInfo.sessionId
+                );
+
+                if (logResult.success) {
+                    setSuccessMessage(
+                        logResult.alreadyCheckedIn
+                            ? 'ℹ️ You have already checked in for this session!'
+                            : 'Attendance successfully recorded! God bless you!'
+                    );
+                    setIsSuccessState(true);
+                    setTimeout(() => {
+                        onClose();
+                        onSuccess();
+                        processingScanRef.current = false;
+                    }, 1200);
+                    return;
+                }
             }
 
-            const { data: existingSession } = await supabase
-                .from('sessions')
-                .select('id')
-                .eq('session_date', scannedDateStr)
-                .maybeSingle();
-
-            // Use robust offline-resilient attendance recording utility
-            const targetSessionId = existingSession?.id || scannedDateStr;
-            const result = await recordAttendance(memberId, targetSessionId);
-
+            // Offline or server fallback via offline queue
+            const result = await recordAttendance(memberId, undefined, scannedDateStr);
             if (result.success) {
-                setSuccessMessage(result.offline ? '💾 Saved offline. Will sync when online!' : 'Attendance successfully recorded! God bless you!');
+                setSuccessMessage(
+                    result.offline
+                        ? '💾 Saved offline. Will sync when online!'
+                        : 'Attendance successfully recorded! God bless you!'
+                );
+                setIsSuccessState(true);
                 setTimeout(() => {
                     onClose();
                     onSuccess();
+                    processingScanRef.current = false;
                 }, 1200);
-            } else {
-                setSuccessMessage('Error recording attendance.');
+                return;
             }
+
+            setSuccessMessage('Error recording attendance.');
         } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : 'Failed to record attendance.';
             setSuccessMessage(`Error: ${msg}`);
@@ -91,7 +115,7 @@ export default function QrScannerTestable({ isOpen, onClose, onSuccess }: QrScan
 
         setIsSuccessState(true);
         processingScanRef.current = false;
-    }, [supabase, onClose, onSuccess]);
+    }, [onClose, onSuccess]);
 
     const simulatePhysicalScan = async () => {
         stopCamera();
@@ -225,7 +249,7 @@ export default function QrScannerTestable({ isOpen, onClose, onSuccess }: QrScan
                                 onClick={() => void simulatePhysicalScan()}
                                 className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-xs font-semibold text-slate-200 transition"
                             >
-                                ⚡ Simulate QR Scan for {simulatedDate}
+                                 Simulate QR Scan for {simulatedDate}
                             </button>
                         </div>
                     </>

@@ -1,24 +1,28 @@
 'use client';
 
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { useEffect, useState, Suspense, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Sparkles, ArrowRight, User, KeyRound, Heart, QrCode, Clock, ShieldAlert, WifiOff } from 'lucide-react';
 
-import { createClient } from '@/lib/supabase/client';
-import { recordAttendance } from '@/lib/offlineSync';
+import {
+    getMemberForCheckIn,
+    checkSessionClosed,
+    hasMemberCheckedIn,
+    ensureActiveSession,
+    logMemberAttendanceOnline,
+    type MemberLookupProfile,
+} from '@/app/actions/attendance';
+import { recordAttendance, syncOfflineQueue } from '@/lib/offlineSync';
 import { verifyUserLocation } from '@/lib/geofence';
 
 import LoadingSpinner from '@/Components/LoadingSpinner';
-import { DidacheGeometricIcon } from "@/Components/DidacheIcon";
+import { DidacheGeometricIcon } from '@/Components/DidacheIcon';
 import QrScanner from '@/Components/member/QrScanner';
 import Footer from '@/Components/Footer';
 
-interface MemberProfile {
-    id: string;
-    first_name: string;
-    last_name: string;
-    phone_number?: string;
-    role?: string;
+function normalizeDateKey(raw?: string | null): string {
+    if (!raw) return new Date().toISOString().slice(0, 10);
+    return raw.slice(0, 10);
 }
 
 function CheckInContent() {
@@ -26,15 +30,16 @@ function CheckInContent() {
     const searchParams = useSearchParams();
     const rawDateParam = searchParams.get('date');
     const rawExpiresParam = searchParams.get('expires');
-    const dateParam = rawDateParam || new Date().toISOString().split('T')[0];
-    const supabase = createClient();
+    const dateParam = normalizeDateKey(rawDateParam);
 
     const [checking, setChecking] = useState<boolean>(true);
-    const [memberProfile, setMemberProfile] = useState<MemberProfile | null>(null);
+    const [memberProfile, setMemberProfile] = useState<MemberLookupProfile | null>(null);
     const [memberChoice, setMemberChoice] = useState<'selection' | 'member_branch'>('selection');
     const [alreadyCheckedIn, setAlreadyCheckedIn] = useState<boolean>(false);
     const [showScannerModal, setShowScannerModal] = useState<boolean>(false);
-    const [isOfflineMode, setIsOfflineMode] = useState<boolean>(!navigator.onLine);
+    const [isOfflineMode, setIsOfflineMode] = useState<boolean>(
+        typeof navigator !== 'undefined' ? !navigator.onLine : false
+    );
 
     // Unified Security Lock State
     const [blockReason, setBlockReason] = useState<'expired' | 'geofence' | null>(null);
@@ -42,7 +47,14 @@ function CheckInContent() {
     const [hasMemberSession, setHasMemberSession] = useState<boolean>(false);
 
     useEffect(() => {
-        const handleOnlineStatus = () => setIsOfflineMode(!navigator.onLine);
+        const handleOnlineStatus = () => {
+            const offline = !navigator.onLine;
+            setIsOfflineMode(offline);
+            if (!offline) {
+                void syncOfflineQueue();
+            }
+        };
+
         window.addEventListener('online', handleOnlineStatus);
         window.addEventListener('offline', handleOnlineStatus);
         return () => {
@@ -51,160 +63,117 @@ function CheckInContent() {
         };
     }, []);
 
-    useEffect(() => {
-        const processCheckIn = async () => {
-            const expiryTime = rawExpiresParam ? parseInt(rawExpiresParam, 10) : null;
-            const isUrlExpired = Boolean(expiryTime && !isNaN(expiryTime) && Date.now() > expiryTime);
+    const processCheckIn = useCallback(async () => {
+        setChecking(true);
+        setBlockReason(null);
+        setLocationMessage('');
+        setAlreadyCheckedIn(false);
 
-            let isSessionClosed = false;
-            let activeSessionId: string | undefined;
+        const expiryTime = rawExpiresParam ? parseInt(rawExpiresParam, 10) : null;
+        const isUrlExpired = Boolean(expiryTime && !Number.isNaN(expiryTime) && Date.now() > expiryTime);
 
-            // Attempt online session check if online, fallback gracefully if offline
-            if (navigator.onLine) {
-                const { data: sessionMatch } = await supabase
-                    .from('sessions')
-                    .select('id, is_active')
-                    .eq('session_date', dateParam)
-                    .maybeSingle();
+        let isSessionClosed = false;
+        let activeSessionId: string | undefined;
 
-                isSessionClosed = Boolean(sessionMatch && sessionMatch.is_active === false);
-                activeSessionId = sessionMatch?.id;
-            }
+        const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
 
-            const isExpiredOrClosed = isUrlExpired || isSessionClosed;
-            const memberId = localStorage.getItem('didache_member_id');
-            setHasMemberSession(Boolean(memberId));
+        if (isOnline) {
+            const sessionStatus = await checkSessionClosed(dateParam);
+            isSessionClosed = sessionStatus.isClosed;
+            activeSessionId = sessionStatus.sessionId;
+        }
 
-            // 1. IF EXPIRED/CLOSED: Check if returning member is ALREADY checked in before locking them out
-            if (isExpiredOrClosed) {
-                if (memberId && navigator.onLine) {
-                    const { data: profile } = await supabase
-                        .from('profiles')
-                        .select('*')
-                        .eq('id', memberId)
-                        .maybeSingle();
+        const isExpiredOrClosed = isUrlExpired || isSessionClosed;
+        const memberId = typeof window !== 'undefined' ? localStorage.getItem('didache_member_id') : null;
+        setHasMemberSession(Boolean(memberId));
 
-                    if (profile) {
-                        let existingAtt = null;
+        // 1. IF EXPIRED/CLOSED: Check if returning member is ALREADY checked in before locking them out
+        if (isExpiredOrClosed) {
+            if (memberId && isOnline) {
+                const profile = await getMemberForCheckIn(memberId);
 
-                        if (activeSessionId) {
-                            const { data: bySessionId } = await supabase
-                                .from('attendance')
-                                .select('id')
-                                .eq('user_id', profile.id)
-                                .eq('session_id', activeSessionId)
-                                .maybeSingle();
-                            existingAtt = bySessionId;
-                        }
-
-                        if (!existingAtt) {
-                            const { data: byDate } = await supabase
-                                .from('attendance')
-                                .select('id')
-                                .eq('user_id', profile.id)
-                                .eq('session_date', dateParam)
-                                .maybeSingle();
-                            existingAtt = byDate;
-                        }
-
-                        if (existingAtt) {
-                            setMemberProfile(profile as MemberProfile);
-                            setAlreadyCheckedIn(true);
-                            setChecking(false);
-                            return;
-                        }
+                if (profile) {
+                    const existingAtt = await hasMemberCheckedIn(profile.id, dateParam, activeSessionId);
+                    if (existingAtt) {
+                        setMemberProfile(profile);
+                        setAlreadyCheckedIn(true);
+                        setChecking(false);
+                        return;
                     }
                 }
+            }
 
-                // If offline and member ID exists, allow bypass of strict expiration lock for returning users
-                if (!navigator.onLine && memberId) {
-                    setChecking(false);
-                    return;
-                }
-
-                setBlockReason('expired');
+            if (!isOnline && memberId) {
                 setChecking(false);
                 return;
             }
 
-            // 2. GEOFENCE CHECK (Bypassed if offline or testing mode)
-            if (navigator.onLine) {
-                const geoCheck = await verifyUserLocation();
-                if (!geoCheck.allowed) {
-                    setLocationMessage(geoCheck.message || "You must be within 100m of the venue to check in.");
-                    setBlockReason('geofence');
-                    setChecking(false);
-                    return;
-                }
+            setBlockReason('expired');
+            setChecking(false);
+            return;
+        }
+
+        // 2. GEOFENCE CHECK (Bypassed when offline or in local testing bypass)
+        if (isOnline) {
+            const geoCheck = await verifyUserLocation();
+            if (!geoCheck.allowed) {
+                setLocationMessage(geoCheck.message || 'You must be within 100m of the venue to check in.');
+                setBlockReason('geofence');
+                setChecking(false);
+                return;
             }
+        }
 
-            if (rawDateParam) {
-                localStorage.setItem('didache_qr_date', rawDateParam);
-            }
+        if (rawDateParam && typeof window !== 'undefined') {
+            localStorage.setItem('didache_qr_date', normalizeDateKey(rawDateParam));
+        }
 
-            // 3. RETURNING MEMBER AUTO CHECK-IN
-            if (memberId) {
-                if (navigator.onLine) {
-                    const { data: profile } = await supabase
-                        .from('profiles')
-                        .select('*')
-                        .eq('id', memberId)
-                        .maybeSingle();
+        // 3. RETURNING MEMBER AUTO CHECK-IN
+        if (memberId) {
+            if (isOnline) {
+                const profile = await getMemberForCheckIn(memberId);
 
-                    if (profile) {
-                        setMemberProfile(profile as MemberProfile);
+                if (profile) {
+                    setMemberProfile(profile);
 
-                        const { data: activeSession } = await supabase
-                            .from('sessions')
-                            .upsert([
-                                {
-                                    session_date: dateParam,
-                                    title: `Service Session (${dateParam})`,
-                                    is_active: true
-                                }
-                            ], { onConflict: 'session_date' })
-                            .select('id, is_active')
-                            .single();
-
-                        if (activeSession) {
-                            if (activeSession.is_active === false) {
-                                setBlockReason('expired');
-                                setChecking(false);
-                                return;
-                            }
-
-                            const { data: existingAtt } = await supabase
-                                .from('attendance')
-                                .select('id')
-                                .eq('user_id', profile.id)
-                                .eq('session_id', activeSession.id)
-                                .maybeSingle();
-
-                            if (existingAtt) {
-                                setAlreadyCheckedIn(true);
-                            } else {
-                                await recordAttendance(profile.id, activeSession.id);
-                            }
-                        }
-
+                    const sessionInfo = await ensureActiveSession(dateParam);
+                    if (sessionInfo.isClosed) {
+                        setBlockReason('expired');
                         setChecking(false);
                         return;
                     }
-                } else {
-                    // Offline fallback for member check-in
-                    setMemberProfile({ id: memberId, first_name: 'Member', last_name: '' });
-                    await recordAttendance(memberId, undefined);
-                    setAlreadyCheckedIn(true);
+
+                    const logResult = await logMemberAttendanceOnline(
+                        profile.id,
+                        dateParam,
+                        sessionInfo.sessionId
+                    );
+
+                    if (logResult.alreadyCheckedIn) {
+                        setAlreadyCheckedIn(true);
+                    } else if (!logResult.success) {
+                        await recordAttendance(profile.id, sessionInfo.sessionId, dateParam);
+                    }
+
                     setChecking(false);
                     return;
                 }
+            } else {
+                setMemberProfile({ id: memberId, first_name: 'Member', last_name: '' });
+                await recordAttendance(memberId, undefined, dateParam);
+                setAlreadyCheckedIn(true);
+                setChecking(false);
+                return;
             }
+        }
 
-            setChecking(false);
-        };
+        setChecking(false);
+    }, [dateParam, rawDateParam, rawExpiresParam]);
 
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         void processCheckIn();
-    }, [supabase, dateParam, rawDateParam, rawExpiresParam]);
+    }, [processCheckIn]);
 
     const navigateWithDate = (path: string) => {
         const params = new URLSearchParams();
@@ -235,7 +204,6 @@ function CheckInContent() {
             </header>
 
             <main className="my-8">
-                {/* UNIFIED LOCKED SCREEN STATE */}
                 {blockReason ? (
                     <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-8 text-center space-y-5 shadow-2xl backdrop-blur-xl">
                         <div className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border ${
@@ -438,7 +406,10 @@ function CheckInContent() {
             <QrScanner
                 isOpen={showScannerModal}
                 onClose={() => setShowScannerModal(false)}
-                onSuccess={() => window.location.reload()}
+                onSuccess={() => {
+                    setShowScannerModal(false);
+                    void processCheckIn();
+                }}
             />
 
             <Footer />

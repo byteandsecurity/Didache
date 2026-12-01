@@ -2,13 +2,39 @@
 
 import React, { useState, useEffect, Suspense, useRef, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import {
+    lookupGuestByPhone,
+    checkNewVisitorDuplicate,
+    checkGuestAttendanceForDate,
+    completeReturningGuestCheckIn,
+    registerAndCheckInNewGuest,
+} from '@/app/actions/attendance';
 import { Sparkles, Phone, MapPin, User, ArrowLeft, CheckCircle2, UserPlus, LogIn, AlertCircle, WifiOff } from 'lucide-react';
-import { DidacheGeometricIcon } from "@/Components/DidacheIcon";
+import { DidacheGeometricIcon } from '@/Components/DidacheIcon';
 import LoadingSpinner from '@/Components/LoadingSpinner';
 import GuestQrScanner from '@/Components/guest/GuestQrScanner';
 import Footer from '@/Components/Footer';
-import { recordGuestAttendance } from '@/lib/offlineSync';
+import { recordGuestAttendance, syncOfflineQueue } from '@/lib/offlineSync';
+
+function toDateKey(raw?: string | null): string {
+    if (!raw) return new Date().toISOString().slice(0, 10);
+    return raw.slice(0, 10);
+}
+
+function normalizePhoneNumber(phone: string): string {
+    return phone.trim().replace(/[\s\-()]/g, '');
+}
+
+function createOfflineUuid(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        const v = c === 'x' ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+    });
+}
 
 export default function GuestCheckInPage() {
     return (
@@ -33,9 +59,10 @@ function GuestContent() {
     const [visitCount, setVisitCount] = useState(1);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [showScannerModal, setShowScannerModal] = useState(false);
-    const [isOfflineMode, setIsOfflineMode] = useState<boolean>(!navigator.onLine);
+    const [isOfflineMode, setIsOfflineMode] = useState<boolean>(
+        typeof navigator !== 'undefined' ? !navigator.onLine : false
+    );
 
-    // Keep active inputs synced in refs for callbacks
     const currentModeRef = useRef<'returning' | 'new'>('returning');
     const phoneRef = useRef('');
     const nameRef = useRef('');
@@ -48,17 +75,19 @@ function GuestContent() {
     useEffect(() => { genderRef.current = gender; }, [gender]);
     useEffect(() => { addressRef.current = homeAddress; }, [homeAddress]);
 
-    const supabase = createClient();
     const router = useRouter();
     const searchParams = useSearchParams();
-
     const rawDateParam = searchParams.get('date');
-    const normalizePhoneNumber = (phone: string): string => {
-        return phone.trim().replace(/[\s\-()]/g, '');
-    };
 
     useEffect(() => {
-        const handleOnlineStatus = () => setIsOfflineMode(!navigator.onLine);
+        const handleOnlineStatus = () => {
+            const offline = !navigator.onLine;
+            setIsOfflineMode(offline);
+            if (!offline) {
+                void syncOfflineQueue();
+            }
+        };
+
         window.addEventListener('online', handleOnlineStatus);
         window.addEventListener('offline', handleOnlineStatus);
         return () => {
@@ -68,44 +97,51 @@ function GuestContent() {
     }, []);
 
     useEffect(() => {
-        if (typeof window !== 'undefined') {
-            const savedPhone = localStorage.getItem('didache_guest_draft_phone');
-            const savedName = localStorage.getItem('didache_guest_draft_name');
-            const savedGender = localStorage.getItem('didache_guest_draft_gender');
-            const savedAddress = localStorage.getItem('didache_guest_draft_address');
+        if (typeof window === 'undefined') return;
+        const savedPhone = localStorage.getItem('didache_guest_draft_phone');
+        const savedName = localStorage.getItem('didache_guest_draft_name');
+        const savedGender = localStorage.getItem('didache_guest_draft_gender');
+        const savedAddress = localStorage.getItem('didache_guest_draft_address');
 
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            if (savedPhone) setPhoneNumber(savedPhone);
-            if (savedName) setFullName(savedName);
-            if (savedGender) setGender(savedGender);
-            if (savedAddress) setHomeAddress(savedAddress);
-        }
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (savedPhone) setPhoneNumber(savedPhone);
+        if (savedName) setFullName(savedName);
+        if (savedGender) setGender(savedGender);
+        if (savedAddress) setHomeAddress(savedAddress);
     }, []);
 
     useEffect(() => {
-        if (rawDateParam) {
-            localStorage.setItem('didache_qr_date', rawDateParam);
+        if (rawDateParam && typeof window !== 'undefined') {
+            localStorage.setItem('didache_qr_date', toDateKey(rawDateParam));
         }
     }, [rawDateParam]);
 
     const handlePhoneChange = (val: string) => {
         setPhoneNumber(val);
-        localStorage.setItem('didache_guest_draft_phone', val);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('didache_guest_draft_phone', val);
+        }
     };
 
     const handleNameChange = (val: string) => {
         setFullName(val);
-        localStorage.setItem('didache_guest_draft_name', val);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('didache_guest_draft_name', val);
+        }
     };
 
     const handleGenderChange = (val: string) => {
         setGender(val);
-        localStorage.setItem('didache_guest_draft_gender', val);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('didache_guest_draft_gender', val);
+        }
     };
 
     const handleAddressChange = (val: string) => {
         setHomeAddress(val);
-        localStorage.setItem('didache_guest_draft_address', val);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('didache_guest_draft_address', val);
+        }
     };
 
     const handleBack = () => {
@@ -135,20 +171,24 @@ function GuestContent() {
         router.push('/');
     };
 
-    // Execute Final Check-In with Offline Fallback
-    const executeCheckIn = useCallback(async () => {
+    const executeCheckIn = useCallback(async (overrideDate?: string) => {
         setSubmitting(true);
         setErrorMsg(null);
 
         const targetMode = currentModeRef.current;
         const cleanPhone = normalizePhoneNumber(phoneRef.current);
-        const activeDate = rawDateParam || (typeof window !== 'undefined' ? localStorage.getItem('didache_qr_date') : null);
-        const todayDateStr = activeDate || new Date().toISOString().split('T')[0];
+        const storedDate = typeof window !== 'undefined' ? localStorage.getItem('didache_qr_date') : null;
+        const activeDate = overrideDate || rawDateParam || storedDate;
+        const todayDateStr = toDateKey(activeDate);
 
-        if (!navigator.onLine) {
-            // OFF-LINE EXECUTION PATH
-            const offlineGuestId = 'offline_guest_' + Date.now();
-            const guestName = targetMode === 'returning' ? (localStorage.getItem('didache_guest_name') || 'Returning Visitor') : nameRef.current.trim();
+        const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+
+        if (!isOnline) {
+            const offlineGuestId = createOfflineUuid();
+            const guestName =
+                targetMode === 'returning'
+                    ? (typeof window !== 'undefined' && localStorage.getItem('didache_guest_name')) || 'Returning Visitor'
+                    : nameRef.current.trim() || 'New Visitor';
 
             await recordGuestAttendance(offlineGuestId, todayDateStr);
 
@@ -161,82 +201,41 @@ function GuestContent() {
         }
 
         if (targetMode === 'returning') {
-            const { data: existingGuest } = await supabase
-                .from('guest_profiles')
-                .select('*')
-                .eq('phone_number', cleanPhone)
-                .single();
-
-            if (!existingGuest) {
-                setErrorMsg('Visitor record not found online.');
+            const res = await completeReturningGuestCheckIn(cleanPhone, todayDateStr);
+            if (!res.success || !res.guestName) {
+                setErrorMsg(res.error || 'Visitor record not found online.');
                 setSubmitting(false);
                 return;
             }
 
-            const newCount = (existingGuest.attendance_count || 0) + 1;
-            await supabase
-                .from('guest_profiles')
-                .update({
-                    attendance_count: newCount,
-                    last_attended_at: new Date().toISOString(),
-                })
-                .eq('id', existingGuest.id);
-
-            await supabase.from('guest_attendance').insert([
-                {
-                    guest_id: existingGuest.id,
-                    guest_name: existingGuest.full_name,
-                    session_date: todayDateStr,
-                }
-            ]);
-
-            setGuestNameConfirmed(existingGuest.full_name);
-            setVisitCount(newCount);
-            setAlreadyCheckedInToday(false);
+            setGuestNameConfirmed(res.guestName);
+            setVisitCount(res.visitCount || 1);
+            setAlreadyCheckedInToday(Boolean(res.alreadyCheckedInToday));
             setIsCheckedIn(true);
         } else {
-            // New Visitor Mode Insertion
-            const cleanName = nameRef.current.trim();
+            const res = await registerAndCheckInNewGuest({
+                fullName: nameRef.current.trim(),
+                phoneNumber: cleanPhone,
+                gender: genderRef.current,
+                homeAddress: addressRef.current.trim() || null,
+                sessionDate: todayDateStr,
+            });
 
-            const { data: newGuest, error: insertError } = await supabase
-                .from('guest_profiles')
-                .insert([
-                    {
-                        full_name: cleanName,
-                        phone_number: cleanPhone,
-                        gender: genderRef.current,
-                        home_address: addressRef.current.trim() || null,
-                        attendance_count: 1,
-                        last_attended_at: new Date().toISOString(),
-                    },
-                ])
-                .select()
-                .single();
-
-            if (insertError || !newGuest) {
-                setErrorMsg(`Could not register visitor: ${insertError?.message || 'Server error'}`);
+            if (!res.success || !res.guestName) {
+                setErrorMsg(res.error || 'Could not register visitor.');
                 setSubmitting(false);
                 return;
             }
 
-            await supabase.from('guest_attendance').insert([
-                {
-                    guest_id: newGuest.id,
-                    guest_name: newGuest.full_name,
-                    session_date: todayDateStr,
-                }
-            ]);
-
-            setGuestNameConfirmed(newGuest.full_name);
-            setVisitCount(1);
+            setGuestNameConfirmed(res.guestName);
+            setVisitCount(res.visitCount || 1);
             setAlreadyCheckedInToday(false);
             setIsCheckedIn(true);
         }
 
         setSubmitting(false);
-    }, [supabase, rawDateParam]);
+    }, [rawDateParam]);
 
-    // Handler for Returning Visitor Form
     const handleReturningCheckIn = async (e: React.SyntheticEvent) => {
         e.preventDefault();
         setSubmitting(true);
@@ -249,46 +248,43 @@ function GuestContent() {
             return;
         }
 
-        const activeDate = rawDateParam || (typeof window !== 'undefined' ? localStorage.getItem('didache_qr_date') : null);
-        const todayDateStr = activeDate || new Date().toISOString().split('T')[0];
+        const storedDate = typeof window !== 'undefined' ? localStorage.getItem('didache_qr_date') : null;
+        const activeDate = rawDateParam || storedDate;
+        const todayDateStr = toDateKey(activeDate);
+        const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
 
-        if (!navigator.onLine) {
-            // Offline direct check-in bypass
-            localStorage.setItem('didache_guest_name', 'Returning Guest');
-            await executeCheckIn();
+        if (!isOnline) {
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('didache_guest_name', 'Returning Guest');
+            }
+            await executeCheckIn(todayDateStr);
             return;
         }
 
-        const { data: existingGuest, error } = await supabase
-            .from('guest_profiles')
-            .select('*')
-            .eq('phone_number', cleanPhone)
-            .maybeSingle();
-
-        if (error) {
-            setErrorMsg('Could not verify visitor record. Please try again.');
+        const lookup = await lookupGuestByPhone(cleanPhone);
+        if (!lookup.success) {
+            setErrorMsg(lookup.error || 'Could not verify visitor record. Please try again.');
             setSubmitting(false);
             return;
         }
 
-        if (!existingGuest) {
+        if (!lookup.guest) {
             setErrorMsg('No account found for this phone number. Please click "First-Time Visitor" to register.');
             setSubmitting(false);
             return;
         }
 
-        localStorage.setItem('didache_guest_name', existingGuest.full_name);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('didache_guest_name', lookup.guest.full_name);
+        }
 
-        const { data: existingAttendance } = await supabase
-            .from('guest_attendance')
-            .select('id')
-            .eq('guest_id', existingGuest.id)
-            .eq('session_date', todayDateStr)
-            .maybeSingle();
+        const alreadyForActiveDate = activeDate
+            ? await checkGuestAttendanceForDate(lookup.guest.id, toDateKey(activeDate))
+            : Boolean(lookup.alreadyCheckedInToday);
 
-        if (existingAttendance) {
-            setGuestNameConfirmed(existingGuest.full_name);
-            setVisitCount(existingGuest.attendance_count || 1);
+        if (alreadyForActiveDate) {
+            setGuestNameConfirmed(lookup.guest.full_name);
+            setVisitCount(lookup.guest.attendance_count || 1);
             setAlreadyCheckedInToday(true);
             setIsCheckedIn(true);
             setSubmitting(false);
@@ -300,11 +296,10 @@ function GuestContent() {
         if (!activeDate) {
             setShowScannerModal(true);
         } else {
-            await executeCheckIn();
+            await executeCheckIn(todayDateStr);
         }
     };
 
-    // Handler for First-Time Visitor Form
     const handleNewVisitorSubmit = async (e: React.SyntheticEvent) => {
         e.preventDefault();
         setSubmitting(true);
@@ -319,38 +314,30 @@ function GuestContent() {
             return;
         }
 
-        const activeDate = rawDateParam || (typeof window !== 'undefined' ? localStorage.getItem('didache_qr_date') : null);
-        const todayDateStr = activeDate || new Date().toISOString().split('T')[0];
+        const storedDate = typeof window !== 'undefined' ? localStorage.getItem('didache_qr_date') : null;
+        const activeDate = rawDateParam || storedDate;
+        const todayDateStr = toDateKey(activeDate);
+        const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
 
-        if (!navigator.onLine) {
-            await executeCheckIn();
+        if (!isOnline) {
+            await executeCheckIn(todayDateStr);
             return;
         }
 
-        const { data: existingGuest } = await supabase
-            .from('guest_profiles')
-            .select('*')
-            .eq('phone_number', cleanPhone)
-            .maybeSingle();
-
-        if (existingGuest) {
-            const { data: existingAttendance } = await supabase
-                .from('guest_attendance')
-                .select('id')
-                .eq('guest_id', existingGuest.id)
-                .eq('session_date', todayDateStr)
-                .maybeSingle();
-
-            if (existingAttendance) {
-                setGuestNameConfirmed(existingGuest.full_name);
-                setVisitCount(existingGuest.attendance_count || 1);
+        const dupCheck = await checkNewVisitorDuplicate(cleanPhone, todayDateStr);
+        if (dupCheck.existingGuest) {
+            if (dupCheck.alreadyCheckedInToday) {
+                setGuestNameConfirmed(dupCheck.existingGuest.full_name);
+                setVisitCount(dupCheck.existingGuest.attendance_count || 1);
                 setAlreadyCheckedInToday(true);
                 setIsCheckedIn(true);
                 setSubmitting(false);
                 return;
             }
 
-            setErrorMsg(`You already have an account as "${existingGuest.full_name}". Click "Returning Visitor" above and enter your phone number to sign in.`);
+            setErrorMsg(
+                `You already have an account as "${dupCheck.existingGuest.full_name}". Click "Returning Visitor" above and enter your phone number to sign in.`
+            );
             setSubmitting(false);
             return;
         }
@@ -360,14 +347,17 @@ function GuestContent() {
         if (!activeDate) {
             setShowScannerModal(true);
         } else {
-            await executeCheckIn();
+            await executeCheckIn(todayDateStr);
         }
     };
 
     const handleScanSuccess = async (scannedDate: string) => {
         setShowScannerModal(false);
-        localStorage.setItem('didache_qr_date', scannedDate);
-        await executeCheckIn();
+        const normalized = toDateKey(scannedDate);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('didache_qr_date', normalized);
+        }
+        await executeCheckIn(normalized);
     };
 
     return (

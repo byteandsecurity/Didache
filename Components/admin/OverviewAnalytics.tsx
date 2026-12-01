@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, {useState, useMemo, useEffect} from 'react';
 import {
     Users, ChevronDown, UserCheck, UserX,
     HeartHandshake, Beaker, PlusCircle, BarChart3, ArrowRight, Award

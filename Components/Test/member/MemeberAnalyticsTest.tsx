@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Calendar, CheckCircle2, XCircle, Award, Clock, Beaker, PlusCircle, AlertCircle, MinusCircle } from 'lucide-react';
+import { loginAndLogMemberAttendance } from '@/app/actions/attendance';
 
 interface AttendanceRecord {
     id: string;
@@ -15,6 +16,13 @@ interface MemberAnalyticsProps {
     profileCreatedAt?: string;
 }
 
+function toLocalDateStr(d: Date): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
 export default function MemberAnalyticsTestable({ attendanceHistory, profileCreatedAt }: MemberAnalyticsProps) {
     const now = new Date();
     const currentYear = now.getFullYear();
@@ -22,74 +30,66 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
 
     const [selectedYear, setSelectedYear] = useState<number>(currentYear);
     const [selectedMonth, setSelectedMonth] = useState<number>(currentMonthIdx);
-
-    // TEST MODE STATE: Simulate any date as "today"
-    const [simulatedToday, setSimulatedToday] = useState<string>(now.toISOString().split('T')[0]);
-
-    // Local state to allow testing check-in interaction instantly without database roundtrips
+    const [simulatedToday, setSimulatedToday] = useState<string>(toLocalDateStr(now));
     const [localAttendance, setLocalAttendance] = useState<AttendanceRecord[]>(attendanceHistory);
 
-    // Sync if props change
-    React.useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
+    useEffect(() => {
         setLocalAttendance(attendanceHistory);
     }, [attendanceHistory]);
-
-    const todayDateOnly = useMemo(() => {
-        return new Date(simulatedToday);
-    }, [simulatedToday]);
 
     const monthNames = [
         'January', 'February', 'March', 'April', 'May', 'June',
         'July', 'August', 'September', 'October', 'November', 'December'
     ];
 
-    // Generate EVERY SINGLE DAY in the selected month for thorough testing
     const daysInMonthList = useMemo(() => {
         const days: string[] = [];
         const date = new Date(selectedYear, selectedMonth, 1);
 
         while (date.getMonth() === selectedMonth) {
-            const yearStr = date.getFullYear();
-            const monthStr = String(date.getMonth() + 1).padStart(2, '0');
-            const dayStr = String(date.getDate()).padStart(2, '0');
-            days.push(`${yearStr}-${monthStr}-${dayStr}`);
+            days.push(toLocalDateStr(date));
             date.setDate(date.getDate() + 1);
         }
         return days;
     }, [selectedYear, selectedMonth]);
 
     const attendedDatesSet = useMemo(() => {
-        return new Set(localAttendance.map((att) => att.session_date));
+        return new Set(localAttendance.map((att) => att.session_date.slice(0, 10)));
     }, [localAttendance]);
 
-    // Check if selected month is entirely before profile creation
+    const profileCreatedDateStr = useMemo(() => {
+        if (!profileCreatedAt) return null;
+        const parsed = new Date(profileCreatedAt);
+        return Number.isNaN(parsed.getTime()) ? null : toLocalDateStr(parsed);
+    }, [profileCreatedAt]);
+
     const isMonthBeforeMembership = useMemo(() => {
-        if (!profileCreatedAt) return false;
-        const profileDate = new Date(profileCreatedAt);
-        const selectedMonthLastDay = new Date(selectedYear, selectedMonth + 1, 0);
-        return selectedMonthLastDay < new Date(profileDate.getFullYear(), profileDate.getMonth(), profileDate.getDate());
-    }, [profileCreatedAt, selectedYear, selectedMonth]);
+        if (!profileCreatedDateStr) return false;
+        const lastDayOfSelectedMonth = toLocalDateStr(new Date(selectedYear, selectedMonth + 1, 0));
+        return lastDayOfSelectedMonth < profileCreatedDateStr;
+    }, [profileCreatedDateStr, selectedYear, selectedMonth]);
 
     const attendedCountInMonth = useMemo(() => {
         if (isMonthBeforeMembership) return 0;
         return daysInMonthList.filter((dDate) => {
-            if (profileCreatedAt) {
-                const dObj = new Date(dDate);
-                const pObj = new Date(profileCreatedAt);
-                const pDateOnly = new Date(pObj.getFullYear(), pObj.getMonth(), pObj.getDate());
-                if (dObj < pDateOnly) return false;
-            }
+            if (profileCreatedDateStr && dDate < profileCreatedDateStr) return false;
             return attendedDatesSet.has(dDate);
         }).length;
-    }, [daysInMonthList, attendedDatesSet, isMonthBeforeMembership, profileCreatedAt]);
+    }, [daysInMonthList, attendedDatesSet, isMonthBeforeMembership, profileCreatedDateStr]);
 
-    // Handler to simulate checking in for the simulated today date
-    const handleSimulateCheckIn = () => {
-        if (attendedDatesSet.has(simulatedToday)) return;
+    const handleSimulateCheckIn = async () => {
+        if (!simulatedToday || attendedDatesSet.has(simulatedToday)) return;
+
+        const memberId = typeof window !== 'undefined' ? localStorage.getItem('didache_member_id') : null;
+        const isRealUuid = memberId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(memberId);
+
+        if (isRealUuid && navigator.onLine) {
+            await loginAndLogMemberAttendance(memberId, simulatedToday);
+        }
+
         const newRecord: AttendanceRecord = {
             id: `test-simulated-${Date.now()}`,
-            user_id: 'test-user',
+            user_id: memberId || 'test-user',
             session_date: simulatedToday,
             checked_in_at: new Date().toISOString(),
         };
@@ -98,7 +98,6 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
 
     return (
         <div className="space-y-4">
-            {/* 🧪 Testing Control Toolbar */}
             <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div className="flex items-center gap-2 font-semibold">
                     <Beaker className="w-4 h-4 text-amber-400 shrink-0" />
@@ -117,7 +116,7 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
                     </div>
 
                     <button
-                        onClick={handleSimulateCheckIn}
+                        onClick={() => void handleSimulateCheckIn()}
                         className="inline-flex items-center gap-1 rounded-lg bg-amber-600 hover:bg-amber-500 px-3 py-1 text-xs font-semibold text-slate-950 transition cursor-pointer"
                     >
                         <PlusCircle className="w-3.5 h-3.5" />
@@ -126,7 +125,6 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
                 </div>
             </div>
 
-            {/* Main Analytics Card */}
             <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-6 shadow-xl space-y-6">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
                     <div>
@@ -190,14 +188,15 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 max-h-96 overflow-y-auto pr-1">
                             {daysInMonthList.map((dayDateStr) => {
-                                const dayObj = new Date(dayDateStr);
-                                const profileDateObj = profileCreatedAt ? new Date(profileCreatedAt) : null;
-                                const profileDateOnly = profileDateObj ? new Date(profileDateObj.getFullYear(), profileDateObj.getMonth(), profileDateObj.getDate()) : null;
+                                const [y, m, d] = dayDateStr.split('-').map(Number);
+                                const displayDate = new Date(y, m - 1, d);
 
-                                const isBeforeAccountCreation = profileDateOnly && dayObj < profileDateOnly;
+                                const isBeforeAccountCreation = Boolean(
+                                    profileCreatedDateStr && dayDateStr < profileCreatedDateStr
+                                );
                                 const isAttended = attendedDatesSet.has(dayDateStr);
-                                const isFuture = dayObj > todayDateOnly;
-                                const isToday = dayObj.toDateString() === todayDateOnly.toDateString();
+                                const isFuture = dayDateStr > simulatedToday;
+                                const isToday = dayDateStr === simulatedToday;
 
                                 let cardStyle = 'border-slate-800 bg-slate-950 text-slate-400';
                                 let statusBadge = null;
@@ -234,7 +233,7 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
                                     cardStyle = 'border-red-500/30 bg-red-500/10 text-red-400';
                                     statusBadge = (
                                         <span className="flex items-center gap-1 text-red-400 text-[11px]">
-                                            <XCircle className="w-3.5 h-3.5" /> Absent ✕
+                                            <XCircle className="w-4 h-4" /> Absent ✕
                                         </span>
                                     );
                                 }
@@ -247,7 +246,7 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
                                         <div className="flex items-center gap-2">
                                             <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                             <span>
-                                                {dayObj.toLocaleDateString(undefined, {
+                                                {displayDate.toLocaleDateString(undefined, {
                                                     weekday: 'short',
                                                     month: 'short',
                                                     day: 'numeric'

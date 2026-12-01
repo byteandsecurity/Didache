@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import { Shield, UserPlus, X, AlertCircle, CheckCircle2, Edit2, Trash2, AlertTriangle, Lock, Eye, EyeOff } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
-import { AdminProfile } from "@/types/admin";
+import { createAdminStaff, updateAdminStaff, deleteAdminStaff } from '@/app/actions/admin';
+import { AdminProfile } from '@/types/admin';
 
 const MAX_ADMINS = 5;
 
@@ -13,7 +13,6 @@ interface StaffDirectoryProps {
     onRefresh: () => void;
 }
 
-// Reusable Confirmation Modal Component
 interface ConfirmationModalProps {
     isOpen: boolean;
     title?: string;
@@ -75,12 +74,10 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
     const [selectedAdmin, setSelectedAdmin] = useState<AdminProfile | null>(null);
     const [isEditing, setIsEditing] = useState<boolean>(false);
 
-    // Custom Delete & Confirmation Modals State
     const [adminToDelete, setAdminToDelete] = useState<AdminProfile | null>(null);
     const [addConfirmModalOpen, setAddConfirmModalOpen] = useState<boolean>(false);
     const [editConfirmModalOpen, setEditConfirmModalOpen] = useState<boolean>(false);
 
-    // Form States for Adding / Editing
     const [firstName, setFirstName] = useState<string>('');
     const [lastName, setLastName] = useState<string>('');
     const [email, setEmail] = useState<string>('');
@@ -91,11 +88,10 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
     const [formMsg, setFormMsg] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
     const [loading, setLoading] = useState<boolean>(false);
 
-    const supabase = createClient();
+    const isSuperAdmin =
+        adminProfile?.role?.toLowerCase() === 'super_admin' ||
+        adminProfile?.role?.toLowerCase() === 'superadmin';
 
-    const isSuperAdmin = adminProfile?.role?.toLowerCase() === 'super_admin' || adminProfile?.role?.toLowerCase() === 'superadmin';
-
-    // Step 1: Pre-check add admin form and trigger confirmation modal
     const handleAddAdminRequest = (e: React.FormEvent) => {
         e.preventDefault();
         setFormMsg(null);
@@ -105,7 +101,7 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
             return;
         }
 
-        const existingAdmin = adminList.find((a: AdminProfile) => a.email?.toLowerCase() === email.toLowerCase());
+        const existingAdmin = adminList.find((a: AdminProfile) => a.email?.toLowerCase() === email.trim().toLowerCase());
         if (existingAdmin) {
             setFormMsg({ type: 'error', text: `An administrator with the email "${email}" is already registered!` });
             return;
@@ -119,44 +115,21 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
         setAddConfirmModalOpen(true);
     };
 
-    // Step 2: Executed when admin confirms inside the confirmation modal
     const executeAddAdmin = async () => {
         setLoading(true);
         setAddConfirmModalOpen(false);
         setFormMsg(null);
 
-        const { data: authData, error: authError } = await supabase.auth.signUp({
-            email: email.trim(),
-            password: password,
-            options: {
-                data: {
-                    first_name: firstName.trim(),
-                    last_name: lastName.trim(),
-                    role: role,
-                }
-            }
+        const res = await createAdminStaff({
+            firstName,
+            lastName,
+            email,
+            password,
+            role,
         });
 
-        if (authError) {
-            setFormMsg({ type: 'error', text: authError.message });
-            setLoading(false);
-            return;
-        }
-
-        const newAdminId = authData.user?.id || crypto.randomUUID();
-
-        const { error: profileError } = await supabase.from('admin_profiles').upsert([
-            {
-                id: newAdminId,
-                first_name: firstName.trim(),
-                last_name: lastName.trim(),
-                email: email.trim(),
-                role: role,
-            },
-        ], { onConflict: 'email' });
-
-        if (profileError) {
-            setFormMsg({ type: 'error', text: `Profile record creation failed: ${profileError.message}` });
+        if (!res.success) {
+            setFormMsg({ type: 'error', text: res.error || 'Failed to create admin account.' });
             setLoading(false);
             return;
         }
@@ -178,7 +151,6 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
         }, 1500);
     };
 
-    // Step 1: Pre-check edit form and trigger confirmation modal
     const handleSaveEditRequest = (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedAdmin) return;
@@ -186,36 +158,28 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
         setEditConfirmModalOpen(true);
     };
 
-    // Step 2: Executed when super admin confirms edits
     const executeSaveEdit = async () => {
         if (!selectedAdmin) return;
         setLoading(true);
         setEditConfirmModalOpen(false);
         setFormMsg(null);
 
-        const updatePayload: Record<string, unknown> = {
-            first_name: firstName,
-            last_name: lastName,
-            email: email,
-        };
+        const res = await updateAdminStaff({
+            id: selectedAdmin.id,
+            firstName,
+            lastName,
+            email,
+            role: isSuperAdmin ? role : undefined,
+        });
 
-        if (isSuperAdmin) {
-            updatePayload.role = role;
-        }
-
-        const { error } = await supabase
-            .from('admin_profiles')
-            .update(updatePayload)
-            .eq('id', selectedAdmin.id);
-
-        if (error) {
-            setFormMsg({ type: 'error', text: `Failed to update: ${error.message}` });
+        if (!res.success) {
+            setFormMsg({ type: 'error', text: res.error || 'Failed to update profile.' });
             setLoading(false);
             return;
         }
 
         setLoading(false);
-        setFormMsg({ type: 'success', text: `Administrative profile updated successfully!` });
+        setFormMsg({ type: 'success', text: 'Administrative profile updated successfully!' });
 
         setTimeout(() => {
             setSelectedAdmin(null);
@@ -225,23 +189,22 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
         }, 1500);
     };
 
-    // Handle Deleting an Admin
     const confirmDeleteAdmin = async () => {
         if (!adminToDelete) return;
 
-        if (adminProfile?.email === adminToDelete.email) {
-            setFormMsg({ type: 'error', text: "You cannot delete your own active super admin account!" });
+        if (adminProfile?.email?.toLowerCase() === adminToDelete.email?.toLowerCase()) {
+            setFormMsg({ type: 'error', text: 'You cannot delete your own active super admin account!' });
             setAdminToDelete(null);
             return;
         }
 
-        const { error } = await supabase.from('admin_profiles').delete().eq('id', adminToDelete.id);
-        if (!error) {
+        const res = await deleteAdminStaff(adminToDelete.id);
+        if (res.success) {
             setAdminToDelete(null);
-            setFormMsg({ type: 'success', text: "Administrator successfully removed." });
+            setFormMsg({ type: 'success', text: 'Administrator successfully removed.' });
             if (onRefresh) onRefresh();
         } else {
-            setFormMsg({ type: 'error', text: `Failed to delete admin: ${error.message}` });
+            setFormMsg({ type: 'error', text: res.error || 'Failed to delete admin.' });
             setAdminToDelete(null);
         }
         setTimeout(() => setFormMsg(null), 3000);
@@ -251,7 +214,6 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
 
     return (
         <div className="space-y-6">
-            {/* Success/Error Banner Toast */}
             {formMsg && !showAddModal && !isEditing && (
                 <div className={`p-3 rounded-2xl border text-xs flex items-center gap-2 shadow-lg animate-in fade-in duration-200 ${
                     formMsg.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/20 text-red-300'
@@ -293,7 +255,6 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
                 )}
             </div>
 
-            {/* Staff Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {adminList.map((st: AdminProfile) => {
                     const canEditThisAdmin = isSuperAdmin || adminProfile?.email?.toLowerCase() === st.email?.toLowerCase();
@@ -309,7 +270,6 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
                                 </span>
                             </div>
 
-                            {/* Action Buttons */}
                             <div className="flex items-center gap-2 pt-2 border-t border-slate-800/60">
                                 {canEditThisAdmin && (
                                     <button
@@ -342,7 +302,6 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
                 })}
             </div>
 
-            {/* Add Admin Modal */}
             {showAddModal && isSuperAdmin && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
                     <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
@@ -411,7 +370,6 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
                 </div>
             )}
 
-            {/* Edit Admin Modal */}
             {isEditing && selectedAdmin && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
                     <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
@@ -457,11 +415,10 @@ export default function StaffDirectory({ adminList, adminProfile, onRefresh }: S
                 </div>
             )}
 
-            {/* Confirmation Modals */}
             <ConfirmationModal
                 isOpen={adminToDelete !== null}
                 title="Remove Administrator"
-                message={adminToDelete ? `Are you sure you want to remove ${adminToDelete.first_name} ${adminToDelete.last_name} from the portal?` : ""}
+                message={adminToDelete ? `Are you sure you want to remove ${adminToDelete.first_name} ${adminToDelete.last_name} from the portal?` : ''}
                 confirmText="Yes, Remove"
                 cancelText="Cancel"
                 onConfirm={() => void confirmDeleteAdmin()}
