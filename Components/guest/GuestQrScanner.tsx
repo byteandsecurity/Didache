@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Camera, X, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { verifyUserLocation } from '@/lib/geofence';
-import { recordAttendance } from '@/lib/offlineSync';
+import { recordAttendance, recordGuestAttendance } from '@/lib/offlineSync';
 
 interface GuestQrScannerProps {
     isOpen: boolean;
@@ -18,7 +18,7 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
 
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const mediaStreamRef = useRef<MediaStream | null>(null);
-    const scanIntervalRef = useRef<NodeJS.Timeout | null>(null);
+    const scanIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const processingScanRef = useRef<boolean>(false);
 
     const stopCamera = useCallback(() => {
@@ -30,6 +30,7 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
             mediaStreamRef.current.getTracks().forEach((track: MediaStreamTrack) => track.stop());
             mediaStreamRef.current = null;
         }
+        processingScanRef.current = false;
     }, []);
 
     const processScannedValue = useCallback(async (rawValue: string) => {
@@ -51,7 +52,7 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
                 scannedDateStr = parsedJson.date || null;
                 if (parsedJson.expires) expiryTimestamp = parseInt(parsedJson.expires, 10);
             } catch {
-                if (rawValue.match(/^\d{4}-\d{2}-\d{2}$/)) {
+                if (/^\d{4}-\d{2}-\d{2}$/.test(rawValue.trim())) {
                     scannedDateStr = rawValue.trim();
                 }
             }
@@ -76,7 +77,7 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
         setScannerStatus('Verifying location...');
         const geoCheck = await verifyUserLocation();
         if (!geoCheck.allowed) {
-            setResultMessage(`❌ ${geoCheck.message || "You are outside the check-in radius."}`);
+            setResultMessage(`❌ ${geoCheck.message || 'You are outside the check-in radius.'}`);
             setResultState('warning');
             processingScanRef.current = false;
             return;
@@ -84,13 +85,21 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
 
         localStorage.setItem('didache_qr_date', scannedDateStr);
 
-        // 4. OFFLINE RESILIENT GUEST ATTENDANCE HOOK
+        // 4. OFFLINE RESILIENT GUEST / USER ATTENDANCE HOOK
         const guestId = localStorage.getItem('didache_guest_id');
+        const userId = localStorage.getItem('didache_user_id');
+
         if (guestId) {
             try {
-                await recordAttendance(guestId, scannedDateStr);
+                await recordGuestAttendance(guestId, scannedDateStr);
             } catch (err) {
                 console.warn('Offline guest attendance queue active:', err);
+            }
+        } else if (userId) {
+            try {
+                await recordAttendance(userId, undefined, scannedDateStr);
+            } catch (err) {
+                console.warn('Offline attendance queue active:', err);
             }
         }
 
@@ -102,7 +111,6 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
 
         setTimeout(() => {
             onClose();
-            processingScanRef.current = false;
         }, 900);
     }, [onClose, onSuccess]);
 
@@ -110,7 +118,7 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
         setScannerStatus('Starting camera...');
         try {
             const stream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: { exact: 'environment' } }
+                video: { facingMode: { exact: 'environment' } },
             }).catch(() => {
                 return navigator.mediaDevices.getUserMedia({ video: true });
             });
@@ -155,7 +163,6 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
 
     useEffect(() => {
         if (isOpen) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
             setResultState('none');
             processingScanRef.current = false;
             void startCamera();
@@ -177,8 +184,9 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
                         <Camera className="w-4 h-4 text-amber-400" /> Visitor Service QR Scanner
                     </h3>
                     <button
+                        type="button"
                         onClick={onClose}
-                        className="text-slate-400 hover:text-white p-1 rounded-xl bg-slate-800 transition"
+                        className="text-slate-400 hover:text-white p-1 rounded-xl bg-slate-800 transition cursor-pointer"
                     >
                         <X className="w-4 h-4" />
                     </button>
@@ -193,8 +201,9 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
                         )}
                         <p className="text-sm font-bold text-white px-4 leading-relaxed">{resultMessage}</p>
                         <button
+                            type="button"
                             onClick={onClose}
-                            className="mt-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-6 py-2.5 text-xs font-semibold text-slate-200 transition"
+                            className="mt-2 rounded-xl bg-slate-800 hover:bg-slate-700 px-6 py-2.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
                         >
                             Close Scanner
                         </button>
@@ -211,8 +220,9 @@ export default function GuestQrScanner({ isOpen, onClose, onSuccess }: GuestQrSc
                         <p className="text-xs text-slate-300 font-medium">{scannerStatus}</p>
 
                         <button
+                            type="button"
                             onClick={onClose}
-                            className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-xs font-semibold text-slate-300 transition"
+                            className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-xs font-semibold text-slate-300 transition cursor-pointer"
                         >
                             Cancel
                         </button>

@@ -9,14 +9,33 @@ import {
 } from '@/app/actions/attendance';
 import { verifyUserLocation } from '@/lib/geofence';
 import { recordAttendance } from '@/lib/offlineSync';
+import { useDevTestConfig } from '@/lib/testControls';
 
 interface QrScannerProps {
     isOpen: boolean;
     onClose: () => void;
     onSuccess: () => void;
+    bypassGeofence?: boolean;
+    anyDayMode?: boolean;
 }
 
-export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps) {
+function isSundayDateStr(dateStr: string): boolean {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    if (!y || !m || !d) return false;
+    return new Date(y, m - 1, d).getDay() === 0;
+}
+
+export default function QrScanner({
+                                      isOpen,
+                                      onClose,
+                                      onSuccess,
+                                      bypassGeofence: propBypassGeofence,
+                                      anyDayMode: propAnyDayMode,
+                                  }: QrScannerProps) {
+    const { config } = useDevTestConfig();
+    const bypassGeofence = propBypassGeofence ?? config.bypassGeofence;
+    const anyDayMode = propAnyDayMode ?? config.anyDayMode;
+
     const [scannerStatus, setScannerStatus] = useState<string | null>(null);
     const [isSuccessState, setIsSuccessState] = useState<boolean>(false);
     const [successMessage, setSuccessMessage] = useState<string>('');
@@ -50,7 +69,6 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
             return;
         }
 
-        // 1. EXTRACT DATE AND EXPIRATION FROM RAW QR DATA
         let scannedDateStr: string | null = null;
         let expiryTimestamp: number | null = null;
 
@@ -78,13 +96,19 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
             return;
         }
 
+        if (!anyDayMode && !isSundayDateStr(scannedDateStr)) {
+            setSuccessMessage('Sunday-Only Preview: This QR code date is not a Sunday.');
+            setIsSuccessState(true);
+            processingScanRef.current = false;
+            return;
+        }
+
         const isExpired = Boolean(expiryTimestamp && !isNaN(expiryTimestamp) && Date.now() > expiryTimestamp);
 
         try {
             if (navigator.onLine) {
                 const sessionInfo = await checkSessionClosed(scannedDateStr);
 
-                // 2. CHECK IF ALREADY LOGGED IN FOR THIS SESSION FIRST
                 const alreadyChecked = await hasMemberCheckedIn(
                     memberId,
                     scannedDateStr,
@@ -102,7 +126,6 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
                     return;
                 }
 
-                // 3. CHECK EXPIRATION TIMESTAMP (If not checked in yet)
                 if (isExpired) {
                     setSuccessMessage(
                         '⏳ This QR code has expired. Please ask the teacher to generate a new QR code so you can check in.'
@@ -112,14 +135,15 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
                     return;
                 }
 
-                // 4. VERIFY GEOFENCE LOCATION
-                setScannerStatus('Verifying location...');
-                const geoCheck = await verifyUserLocation();
-                if (!geoCheck.allowed) {
-                    setSuccessMessage(`❌ ${geoCheck.message || 'You are outside the check-in radius.'}`);
-                    setIsSuccessState(true);
-                    processingScanRef.current = false;
-                    return;
+                if (!bypassGeofence) {
+                    setScannerStatus('Verifying location...');
+                    const geoCheck = await verifyUserLocation();
+                    if (!geoCheck.allowed) {
+                        setSuccessMessage(`❌ ${geoCheck.message || 'You are outside the check-in radius.'}`);
+                        setIsSuccessState(true);
+                        processingScanRef.current = false;
+                        return;
+                    }
                 }
 
                 setScannerStatus(`QR Code detected for ${scannedDateStr}! Recording attendance...`);
@@ -146,7 +170,6 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
                 }
             }
 
-            // Offline or server fallback via offline queue
             const result = await recordAttendance(memberId, undefined, scannedDateStr);
             if (result.success) {
                 setSuccessMessage(
@@ -171,7 +194,7 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
 
         setIsSuccessState(true);
         processingScanRef.current = false;
-    }, [onClose, onSuccess]);
+    }, [anyDayMode, bypassGeofence, onClose, onSuccess]);
 
     const startCamera = useCallback(async () => {
         setScannerStatus('Starting camera...');
@@ -190,7 +213,11 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
                 await videoRef.current.play();
             }
 
-            setScannerStatus('Camera active! Point at Sunday QR code.');
+            setScannerStatus(
+                anyDayMode
+                    ? 'Camera active! Point at QR code (any-day mode).'
+                    : 'Camera active! Point at Sunday QR code.'
+            );
 
             if ('BarcodeDetector' in window) {
                 // @ts-expect-error - BarcodeDetector is supported in modern mobile Chrome/Android browsers
@@ -220,11 +247,10 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
             console.error('Camera error:', err);
             setScannerStatus('Camera access blocked or unavailable on this device.');
         }
-    }, [stopCamera, processScannedDate]);
+    }, [anyDayMode, stopCamera, processScannedDate]);
 
     useEffect(() => {
         if (isOpen) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
             setIsSuccessState(false);
             processingScanRef.current = false;
             void startCamera();
@@ -243,9 +269,14 @@ export default function QrScanner({ isOpen, onClose, onSuccess }: QrScannerProps
             <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4 text-center">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        <Camera className="w-4 h-4 text-emerald-400" /> Sunday QR Scanner
+                        <Camera className="w-4 h-4 text-emerald-400" />{' '}
+                        {anyDayMode ? 'QR Scanner (Any-Day Test)' : 'Sunday QR Scanner'}
                     </h3>
-                    <button onClick={onClose} className="text-slate-400 hover:text-white transition">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="text-slate-400 hover:text-white transition cursor-pointer"
+                    >
                         <X className="w-4 h-4" />
                     </button>
                 </div>

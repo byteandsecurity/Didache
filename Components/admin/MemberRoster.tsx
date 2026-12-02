@@ -196,6 +196,12 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
         return '';
     };
 
+    const parseLocalDateKey = (dateKey: string): Date => {
+        const [y, m, d] = dateKey.slice(0, 10).split('-').map(Number);
+        if (!y || !m || !d) return new Date(dateKey);
+        return new Date(y, m - 1, d);
+    };
+
     const checkIsPresent = (memberId: string, targetDateObj: Date) => {
         const targetStr = normalizeDateStr(targetDateObj);
         return attendance.some((att: AttendanceRecord) => {
@@ -288,7 +294,7 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
             return;
         }
 
-        const alreadyIn = checkIsPresent(targetMember.id, new Date(manualCheckInDate));
+        const alreadyIn = checkIsPresent(targetMember.id, parseLocalDateKey(manualCheckInDate));
         if (alreadyIn) {
             setManualCheckInMsg({ type: 'error', text: `${targetMember.first_name} is already checked in for ${manualCheckInDate}.` });
             return;

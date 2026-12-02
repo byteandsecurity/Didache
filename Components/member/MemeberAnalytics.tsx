@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Calendar, CheckCircle2, XCircle, Award, Clock, Beaker, PlusCircle, AlertCircle, MinusCircle } from 'lucide-react';
 import { loginAndLogMemberAttendance } from '@/app/actions/attendance';
+import { useDevTestConfig } from '@/lib/testControls';
 
 interface AttendanceRecord {
     id: string;
@@ -14,6 +15,7 @@ interface AttendanceRecord {
 interface MemberAnalyticsProps {
     attendanceHistory: AttendanceRecord[];
     profileCreatedAt?: string;
+    anyDayMode?: boolean;
 }
 
 function toLocalDateStr(d: Date): string {
@@ -23,7 +25,20 @@ function toLocalDateStr(d: Date): string {
     return `${y}-${m}-${day}`;
 }
 
-export default function MemberAnalyticsTestable({ attendanceHistory, profileCreatedAt }: MemberAnalyticsProps) {
+function isSundayDateStr(dateStr: string): boolean {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    if (!y || !m || !d) return false;
+    return new Date(y, m - 1, d).getDay() === 0;
+}
+
+export default function MemberAnalytics({
+                                                    attendanceHistory,
+                                                    profileCreatedAt,
+                                                    anyDayMode: propAnyDayMode,
+                                                }: MemberAnalyticsProps) {
+    const { config } = useDevTestConfig();
+    const anyDayMode = propAnyDayMode ?? config.anyDayMode;
+
     const now = new Date();
     const currentYear = now.getFullYear();
     const currentMonthIdx = now.getMonth();
@@ -34,6 +49,7 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
     const [localAttendance, setLocalAttendance] = useState<AttendanceRecord[]>(attendanceHistory);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setLocalAttendance(attendanceHistory);
     }, [attendanceHistory]);
 
@@ -47,11 +63,14 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
         const date = new Date(selectedYear, selectedMonth, 1);
 
         while (date.getMonth() === selectedMonth) {
-            days.push(toLocalDateStr(date));
+            const key = toLocalDateStr(date);
+            if (anyDayMode || isSundayDateStr(key)) {
+                days.push(key);
+            }
             date.setDate(date.getDate() + 1);
         }
         return days;
-    }, [selectedYear, selectedMonth]);
+    }, [selectedYear, selectedMonth, anyDayMode]);
 
     const attendedDatesSet = useMemo(() => {
         return new Set(localAttendance.map((att) => att.session_date.slice(0, 10)));
@@ -101,7 +120,11 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
             <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div className="flex items-center gap-2 font-semibold">
                     <Beaker className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>Test Mode: Showing All Days of Month (Any-day testing enabled)</span>
+                    <span>
+                        {anyDayMode
+                            ? 'Test Mode: Showing All Days of Month (Any-day testing enabled)'
+                            : 'Sunday-Only Preview: Showing Sundays Only (Production simulation)'}
+                    </span>
                 </div>
 
                 <div className="flex items-center flex-wrap gap-2">
@@ -116,6 +139,7 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
                     </div>
 
                     <button
+                        type="button"
                         onClick={() => void handleSimulateCheckIn()}
                         className="inline-flex items-center gap-1 rounded-lg bg-amber-600 hover:bg-amber-500 px-3 py-1 text-xs font-semibold text-slate-950 transition cursor-pointer"
                     >
@@ -131,14 +155,18 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
                         <h3 className="text-base font-bold text-white flex items-center gap-2">
                             <Award className="w-5 h-5 text-emerald-400" /> Attendance Test Analytics
                         </h3>
-                        <p className="text-xs text-slate-400">Daily breakdown view for testing check-in states</p>
+                        <p className="text-xs text-slate-400">
+                            {anyDayMode
+                                ? 'Daily breakdown view for testing check-in states'
+                                : 'Sunday breakdown view for testing check-in states'}
+                        </p>
                     </div>
 
                     <div className="flex items-center gap-2">
                         <select
                             value={selectedMonth}
                             onChange={(e) => setSelectedMonth(parseInt(e.target.value, 10))}
-                            className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-white focus:outline-none"
+                            className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-white focus:outline-none cursor-pointer"
                         >
                             {monthNames.map((name, idx) => (
                                 <option key={name} value={idx}>{name}</option>
@@ -148,7 +176,7 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
                         <select
                             value={selectedYear}
                             onChange={(e) => setSelectedYear(parseInt(e.target.value, 10))}
-                            className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-white focus:outline-none"
+                            className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-white focus:outline-none cursor-pointer"
                         >
                             <option value={2026}>2026</option>
                             <option value={2027}>2027</option>
@@ -161,9 +189,9 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
                     <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-center">
                         <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Attendance Count</span>
                         <p className="text-2xl font-extrabold text-emerald-400 mt-1">
-                            {isMonthBeforeMembership ? 'N/A' : `${attendedCountInMonth} Days`}
+                            {isMonthBeforeMembership ? 'N/A' : `${attendedCountInMonth} ${anyDayMode ? 'Days' : 'Sundays'}`}
                         </p>
-                        <span className="text-[10px] text-slate-400">Checked-In Days</span>
+                        <span className="text-[10px] text-slate-400">Checked-In Sessions</span>
                     </div>
 
                     <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-center">
@@ -177,7 +205,7 @@ export default function MemberAnalyticsTestable({ attendanceHistory, profileCrea
 
                 <div className="space-y-2">
                     <span className="text-xs font-semibold text-slate-300">
-                        Full Daily Breakdown for {monthNames[selectedMonth]} {selectedYear}
+                        {anyDayMode ? 'Full Daily Breakdown' : 'Sunday Breakdown'} for {monthNames[selectedMonth]} {selectedYear}
                     </span>
 
                     {isMonthBeforeMembership ? (

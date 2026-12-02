@@ -82,21 +82,15 @@ didache-milk-and-honey/
 │   ├── guest/
 │   │   └── GuestQrScanner.tsx                      # Visitor QR Scanner Component
 │   ├── member/
-│   │   ├── MemberAnalytics.tsx                      # Personal Member Analytics
+│   │   
 │   │   └── QrScanner.tsx                            # Member QR Scanner
-│   └── Test/
-│       └── member/
-│           ├── MemberAnalyticsTest.tsx             # Test Harness for Analytics
-│           └── QrScannerTest.tsx                   # Test Harness for Scanner
+│   
 ├── lib/
 │   ├── geofence.ts                                   # Geolocation Verification Logic
 │   ├── offlineSync.ts                               # IndexedDB / LocalStorage Attendance Queue
 │   ├── analytics/
 │   │   └── admin/
-│   │       └── engine.ts                             # Multi-tier administrative rollup engine
-│   └── supabase/
-│       ├── client.ts                                 # Supabase Browser Client
-│       └── server.ts                                 # Supabase Server Client
+│   │       └── engine.ts                             # Multi-tier administrative rollup 
 ├── public/
 │   ├── icon.svg                                      # Public SVG Icon
 │   └── manifest.json                                 # PWA Manifest

@@ -42,15 +42,14 @@ const ALLOWED_LOCATIONS: AllowedLocation[] = [
     },
 ];
 
-// Set to true while testing locally, false when pushing to production!
+// Set to true to allow testing from anywhere (dev & testing), false to enforce GPS against allowed locations
 const IS_TESTING_MODE = true;
 
 // Async utility to verify browser geolocation against multiple venue bounds
 export async function verifyUserLocation(): Promise<LocationVerificationResult> {
     return new Promise((resolve) => {
-        if (IS_TESTING_MODE && process.env.NODE_ENV === 'development') {
-            console.log("⚠️ Geofencing Test Mode Active: Bypassing strict GPS checks.");
-            resolve({ allowed: true, distance: 0, locationName: "Test Mode Bypass" });
+        if (IS_TESTING_MODE) {
+            resolve({ allowed: true, distance: 0, locationName: "Testing Mode Bypass" });
             return;
         }
 

@@ -2,20 +2,20 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { getAdminDashboardData } from '@/app/actions/admin';
 import { logoutAdmin } from '@/app/actions/adminAuth';
 import {
     ShieldCheck, QrCode, Users, LogOut, Calendar, UserPlus,
-    UserCheck, Shield, Cake, RefreshCw, AlertTriangle, CheckCircle2
+    UserCheck, Shield, Cake, RefreshCw, AlertTriangle, CheckCircle2, FlaskConical
 } from 'lucide-react';
 import LoadingSpinner from '@/Components/LoadingSpinner';
 import { DidacheGeometricIcon } from '@/Components/DidacheIcon';
 import Footer from '@/Components/Footer';
+import { useDevTestConfig } from '@/lib/testControls';
 
-// Import Shared Types from `@/types/admin` to eliminate TS2322 type mismatch errors
 import { AdminProfile, MemberProfile, GuestProfile, SessionRecord, AttendanceRecord } from '@/types/admin';
 
-// Import Modular Admin Components
 import OverviewAnalytics from '@/Components/admin/OverviewAnalytics';
 import MemberRoster from '@/Components/admin/MemberRoster';
 import GuestManagement from '@/Components/admin/GuestManagement';
@@ -26,7 +26,6 @@ import AddUserModal from '@/Components/admin/AddUserModal';
 
 type AdminTab = 'overview' | 'roster' | 'guests' | 'sessions' | 'birthdays' | 'staff';
 
-// Reusable Confirmation Modal Component
 interface ConfirmationModalProps {
     isOpen: boolean;
     title?: string;
@@ -85,8 +84,8 @@ function ConfirmationModal({
 
 export default function AdminDashboard() {
     const router = useRouter();
+    const { config: testConfig } = useDevTestConfig();
 
-    // 1. Lazy state initializer to load saved tab without synchronous effect setState
     const [activeTab, setActiveTab] = useState<AdminTab>(() => {
         if (typeof window !== 'undefined') {
             const savedTab = localStorage.getItem('didache_admin_active_tab') as AdminTab;
@@ -100,7 +99,6 @@ export default function AdminDashboard() {
         localStorage.setItem('didache_admin_active_tab', tabId);
     };
 
-    // Shared Data States
     const [adminProfile, setAdminProfile] = useState<AdminProfile | null>(null);
     const [members, setMembers] = useState<MemberProfile[]>([]);
     const [guests, setGuests] = useState<GuestProfile[]>([]);
@@ -109,14 +107,11 @@ export default function AdminDashboard() {
     const [adminList, setAdminList] = useState<AdminProfile[]>([]);
     const [loading, setLoading] = useState(true);
 
-    // Toast Feedback Banner State
     const [actionMsg, setActionMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-    // Modal State for Manual Enrolment Component & Logout Confirmation
     const [showAddModal, setShowAddModal] = useState(false);
     const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
-    // Parallel Neon fetch via Server Action
     const fetchDashboardData = useCallback(async () => {
         const storedEmail = typeof window !== 'undefined' ? localStorage.getItem('didache_admin_email') : null;
         const payload = await getAdminDashboardData(storedEmail);
@@ -139,11 +134,9 @@ export default function AdminDashboard() {
     }, [router]);
 
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         void fetchDashboardData();
     }, [fetchDashboardData]);
 
-    // Delayed refresh wrapper so success toast banners display fully before data refetches
     const handleDelayedRefresh = () => {
         setActionMsg({ type: 'success', text: 'Data successfully synchronized!' });
         setTimeout(() => {
@@ -172,7 +165,6 @@ export default function AdminDashboard() {
 
     return (
         <div className="min-h-screen flex flex-col justify-between p-3 sm:p-6 lg:p-12 max-w-7xl mx-auto overflow-x-hidden space-y-4">
-            {/* Success/Error Banner Toast */}
             {actionMsg && (
                 <div className={`p-3 rounded-2xl border text-xs flex items-center gap-2 shadow-lg animate-in fade-in duration-200 ${
                     actionMsg.type === 'success'
@@ -188,7 +180,6 @@ export default function AdminDashboard() {
                 </div>
             )}
 
-            {/* Header */}
             <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-800/80">
                 <div className="flex items-center gap-3">
                     <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 shrink-0">
@@ -202,6 +193,14 @@ export default function AdminDashboard() {
                             <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
                                 {adminProfile?.role}
                             </span>
+                            <Link
+                                href="/dev-testing"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 border border-amber-500/30 text-amber-300 hover:bg-amber-500/20 transition"
+                                title="Open Centralized Testing Controls"
+                            >
+                                <FlaskConical className="w-3 h-3" />
+                                <span>{testConfig.anyDayMode ? 'Any-Day ON' : 'Sunday Only'}</span>
+                            </Link>
                         </div>
                         <p className="text-xs text-slate-400">RCCG Milk & Honey Sunday School Portal</p>
                     </div>
@@ -209,6 +208,7 @@ export default function AdminDashboard() {
 
                 <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
                     <button
+                        type="button"
                         onClick={() => void fetchDashboardData()}
                         className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-300 hover:text-emerald-400 hover:border-slate-700 transition cursor-pointer"
                         title="Refresh Data"
@@ -218,6 +218,7 @@ export default function AdminDashboard() {
                     </button>
 
                     <button
+                        type="button"
                         onClick={() => setShowAddModal(true)}
                         className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white shadow-lg transition cursor-pointer"
                     >
@@ -226,6 +227,7 @@ export default function AdminDashboard() {
                     </button>
 
                     <button
+                        type="button"
                         onClick={() => setLogoutConfirmOpen(true)}
                         className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-400 hover:text-red-400 transition cursor-pointer"
                         title="Sign Out"
@@ -236,7 +238,6 @@ export default function AdminDashboard() {
                 </div>
             </header>
 
-            {/* Navigation Tabs */}
             <div className="relative my-2 border-b border-slate-800/80 pb-3">
                 <nav className="flex items-center gap-2 overflow-x-auto scroll-smooth pb-1 text-xs font-semibold scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
                     {[
@@ -252,6 +253,7 @@ export default function AdminDashboard() {
                         return (
                             <button
                                 key={tab.id}
+                                type="button"
                                 onClick={() => handleTabChange(tab.id as AdminTab)}
                                 className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
                                     isActive
@@ -304,7 +306,6 @@ export default function AdminDashboard() {
                 onSuccess={handleDelayedRefresh}
             />
 
-            {/* Logout Confirmation Modal */}
             <ConfirmationModal
                 isOpen={logoutConfirmOpen}
                 title="Confirm Sign Out"

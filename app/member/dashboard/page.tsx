@@ -12,15 +12,17 @@ import { User, QrCode, Edit3, Save, LifeBuoy, ArrowRight, LogOut, MessageCircle,
 import LoadingSpinner from '@/Components/LoadingSpinner';
 import { DidacheGeometricIcon } from '@/Components/DidacheIcon';
 import QrScanner from '@/Components/member/QrScanner';
-import MemberAnalyticsTestable from '@/Components/Test/member/MemeberAnalyticsTest';
+import MemberAnalytics from '@/Components/member/MemeberAnalytics';
 import Footer from '@/Components/Footer';
+import { useDevTestConfig } from '@/lib/testControls';
 
-// Utility to normalize telephone strings for rigorous lookup safety
 const normalizePhoneNumber = (phone: string): string => {
     return phone.trim().replace(/[\s\-()]/g, '');
 };
 
 export default function MemberDashboard() {
+    const { config: testConfig } = useDevTestConfig();
+
     const [profile, setProfile] = useState<MemberDashboardProfile | null>(null);
     const [attendance, setAttendance] = useState<MemberAttendanceItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -169,7 +171,7 @@ export default function MemberDashboard() {
 
                 <button
                     onClick={handleLogout}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-slate-300 hover:text-red-400 hover:border-red-500/30 transition"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-slate-300 hover:text-red-400 hover:border-red-500/30 transition cursor-pointer"
                 >
                     <LogOut className="h-3.5 w-3.5" />
                     <span>Sign Out</span>
@@ -182,7 +184,7 @@ export default function MemberDashboard() {
                         <span>{successMsg}</span>
                         <button
                             onClick={() => setSuccessMsg(null)}
-                            className="text-emerald-400 hover:text-white p-1 transition"
+                            className="text-emerald-400 hover:text-white p-1 transition cursor-pointer"
                             aria-label="Dismiss"
                         >
                             <X className="w-4 h-4" />
@@ -193,15 +195,20 @@ export default function MemberDashboard() {
                 <div className="rounded-3xl border border-emerald-500/30 bg-linear-to-r from-emerald-950/40 via-slate-900/80 to-slate-900 p-6 shadow-2xl backdrop-blur-xl flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div className="space-y-1 text-center sm:text-left">
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 uppercase tracking-wider">
-                            <QrCode className="w-3.5 h-3.5" /> Sunday Service Active
+                            <QrCode className="w-3.5 h-3.5" />{' '}
+                            {testConfig.anyDayMode ? 'Any-Day Testing Active' : 'Sunday Service Active'}
                         </span>
                         <h2 className="text-xl font-bold text-white">Ready for Sunday School?</h2>
-                        <p className="text-xs text-slate-400">Scan the Sunday QR code displayed in hall to log your attendance.</p>
+                        <p className="text-xs text-slate-400">
+                            {testConfig.anyDayMode
+                                ? 'Any-day mode is ON in dev controls — scan the QR code to test check-in.'
+                                : 'Sunday-only preview is active — scan the Sunday QR code displayed in hall to log your attendance.'}
+                        </p>
                     </div>
 
                     <button
                         onClick={() => setShowScannerModal(true)}
-                        className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-600/30 active:scale-95 transition-all"
+                        className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-600/30 active:scale-95 transition-all cursor-pointer"
                     >
                         <QrCode className="w-4 h-4" />
                         <span>Scan QR Code</span>
@@ -219,7 +226,7 @@ export default function MemberDashboard() {
                             <div className="flex items-center gap-3">
                                 <button
                                     onClick={() => setShowExpandModal(true)}
-                                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-300 hover:text-emerald-400 transition"
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-300 hover:text-emerald-400 transition cursor-pointer"
                                     title="Expand Profile View"
                                 >
                                     <Maximize2 className="w-3.5 h-3.5" />
@@ -227,7 +234,7 @@ export default function MemberDashboard() {
                                 </button>
                                 <button
                                     onClick={() => setIsEditing(!isEditing)}
-                                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:underline"
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:underline cursor-pointer"
                                 >
                                     <Edit3 className="w-3.5 h-3.5" />
                                     {isEditing ? 'Cancel' : 'Edit'}
@@ -357,7 +364,7 @@ export default function MemberDashboard() {
                                 <button
                                     type="submit"
                                     disabled={saving}
-                                    className="w-full mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white shadow hover:bg-emerald-500 transition"
+                                    className="w-full mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white shadow hover:bg-emerald-500 transition cursor-pointer"
                                 >
                                     <Save className="w-3.5 h-3.5" />
                                     <span>{saving ? 'Saving...' : 'Save Changes'}</span>
@@ -437,13 +444,13 @@ export default function MemberDashboard() {
                 </div>
 
                 {/* Testable Analytics Component */}
-                <MemberAnalyticsTestable
+                <MemberAnalytics
                     attendanceHistory={attendance}
                     profileCreatedAt={profile?.created_at || undefined}
+                    anyDayMode={testConfig.anyDayMode}
                 />
             </main>
 
-            {/* EXPANDED PROFILE VIEW MODAL */}
             {showExpandModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
                     <div className="relative w-full max-w-lg rounded-3xl border border-slate-800 bg-slate-900 p-6 sm:p-8 shadow-2xl space-y-6">
@@ -454,7 +461,7 @@ export default function MemberDashboard() {
                             </div>
                             <button
                                 onClick={() => setShowExpandModal(false)}
-                                className="rounded-xl p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 transition"
+                                className="rounded-xl p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
                             >
                                 <X className="w-5 h-5" />
                             </button>
@@ -518,7 +525,7 @@ export default function MemberDashboard() {
 
                         <button
                             onClick={() => setShowExpandModal(false)}
-                            className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 py-3 text-xs font-semibold text-white transition"
+                            className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 py-3 text-xs font-semibold text-white transition cursor-pointer"
                         >
                             Close View
                         </button>
@@ -530,6 +537,8 @@ export default function MemberDashboard() {
                 isOpen={showScannerModal}
                 onClose={() => setShowScannerModal(false)}
                 onSuccess={() => window.location.reload()}
+                bypassGeofence={testConfig.bypassGeofence}
+                anyDayMode={testConfig.anyDayMode}
             />
 
             <Footer />

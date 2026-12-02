@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import { QrCode, Clock, RefreshCw, Printer, Download, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useDevTestConfig } from '@/lib/testControls';
 
-const ALLOW_ANYDAY_TESTING = true; // Toggle this to false when returning to Sundays-only
+const QR_TTL_MS = 60 * 60 * 1000;
+const MAX_QR_PER_SESSION = 10;
 
-// Reusable Confirmation Modal Component
 interface ConfirmationModalProps {
     isOpen: boolean;
     title?: string;
@@ -62,7 +63,26 @@ function ConfirmationModal({
     );
 }
 
+function getLocalDateStr(date = new Date()): string {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function parseLocalDate(dateStr: string): Date {
+    const [year, month, day] = dateStr.split('-').map(Number);
+    return new Date(year, (month || 1) - 1, day || 1);
+}
+
+function getCountStorageKey(dateStr: string): string {
+    return `didache_dev_qr_count_${dateStr}`;
+}
+
 export default function QrGenerator() {
+    const { config } = useDevTestConfig();
+    const allowAnyDay = config.anyDayMode;
+
     const [selectedSessionDate, setSelectedSessionDate] = useState('');
     const [activeQrCode, setActiveQrCode] = useState<string | null>(null);
     const [qrExpiryTime, setQrExpiryTime] = useState<number | null>(null);
@@ -70,21 +90,25 @@ export default function QrGenerator() {
     const [qrErrorMsg, setQrErrorMsg] = useState<string | null>(null);
     const [actionMsg, setActionMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-    // Confirmation Modal State
     const [confirmModalOpen, setConfirmModalOpen] = useState<boolean>(false);
-
-    // Live countdown state
     const [timeLeft, setTimeLeft] = useState<number | null>(null);
 
-    // Soft-refresh / load state handler
-    const loadStoredQrState = () => {
+    const readCountForDate = (dateStr: string): number => {
+        if (!dateStr) return 0;
+        const raw = localStorage.getItem(getCountStorageKey(dateStr));
+        const parsed = raw ? parseInt(raw, 10) : 0;
+        return Number.isNaN(parsed) ? 0 : parsed;
+    };
+
+    const loadStoredQrState = (overrideDate?: string) => {
         const savedDate = localStorage.getItem('didache_qr_date');
         const savedQr = localStorage.getItem('didache_qr_code');
         const savedExpiry = localStorage.getItem('didache_qr_expiry');
-        const savedCount = localStorage.getItem('didache_qr_count');
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getLocalDateStr();
 
-        setSelectedSessionDate(todayStr);
+        const targetDate = overrideDate || savedDate || todayStr;
+        setSelectedSessionDate(targetDate);
+        setQrGenCount(readCountForDate(targetDate));
 
         if (savedQr && savedExpiry) {
             const expiryNum = parseInt(savedExpiry, 10);
@@ -96,14 +120,15 @@ export default function QrGenerator() {
                 setQrExpiryTime(null);
                 setTimeLeft(null);
             } else {
-                if (savedDate) setSelectedSessionDate(savedDate);
+                if (!overrideDate && savedDate) {
+                    setSelectedSessionDate(savedDate);
+                    setQrGenCount(readCountForDate(savedDate));
+                }
                 setActiveQrCode(savedQr);
                 setQrExpiryTime(expiryNum);
                 setTimeLeft(expiryNum - Date.now());
             }
         }
-
-        if (savedCount) setQrGenCount(parseInt(savedCount, 10));
     };
 
     useEffect(() => {
@@ -111,7 +136,6 @@ export default function QrGenerator() {
         loadStoredQrState();
     }, []);
 
-    // Live Countdown Timer Effect with Auto-Clear on Expiration
     useEffect(() => {
         if (!qrExpiryTime) return;
 
@@ -132,27 +156,41 @@ export default function QrGenerator() {
         return () => clearInterval(interval);
     }, [qrExpiryTime]);
 
-    // Step 1: Request QR Generation (Triggers Confirmation Modal)
+    const handleDateChange = (newDate: string) => {
+        setSelectedSessionDate(newDate);
+        setQrErrorMsg(null);
+        setQrGenCount(readCountForDate(newDate));
+    };
+
     const handleGenerateQrRequest = (dateStr: string) => {
         setQrErrorMsg(null);
-        const targetDate = new Date(dateStr);
+        if (!dateStr) {
+            setQrErrorMsg('Please select a session date.');
+            return;
+        }
 
-        if (!ALLOW_ANYDAY_TESTING && targetDate.getDay() !== 0) {
-            setQrErrorMsg('QR Codes can only be generated for Sunday sessions (Testing mode is OFF).');
+        const targetDate = parseLocalDate(dateStr);
+        if (!allowAnyDay && targetDate.getDay() !== 0) {
+            setQrErrorMsg('QR codes can only be generated for Sunday sessions (Any-Day Mode is OFF).');
+            return;
+        }
+
+        if (readCountForDate(dateStr) >= MAX_QR_PER_SESSION) {
+            setQrErrorMsg(`Maximum of ${MAX_QR_PER_SESSION} QR codes reached for ${dateStr}.`);
             return;
         }
 
         setConfirmModalOpen(true);
     };
 
-    // Step 2: Confirmed execution of QR generation
     const executeGenerateQr = () => {
         setConfirmModalOpen(false);
         const dateStr = selectedSessionDate;
 
-        const expiryTimestamp = Date.now() + (60 * 1000); // 1-Minute Expiry for testing
+        const expiryTimestamp = Date.now() + QR_TTL_MS;
         const qrUrl = `https://didache-milk-and-honey.vercel.app/checking?date=${dateStr}&expires=${expiryTimestamp}`;
-        const newCount = qrGenCount + 1;
+        const currentCount = readCountForDate(dateStr);
+        const newCount = currentCount + 1;
 
         setActiveQrCode(qrUrl);
         setQrExpiryTime(expiryTimestamp);
@@ -161,14 +199,14 @@ export default function QrGenerator() {
         localStorage.setItem('didache_qr_code', qrUrl);
         localStorage.setItem('didache_qr_date', dateStr);
         localStorage.setItem('didache_qr_expiry', expiryTimestamp.toString());
-        localStorage.setItem('didache_qr_count', newCount.toString());
+        localStorage.setItem(getCountStorageKey(dateStr), newCount.toString());
 
         setActionMsg({ type: 'success', text: `Successfully generated active QR code for ${dateStr}!` });
         setTimeout(() => setActionMsg(null), 3000);
     };
 
     const handleRefresh = () => {
-        loadStoredQrState();
+        loadStoredQrState(selectedSessionDate || undefined);
         setQrErrorMsg(null);
         setActionMsg({ type: 'success', text: 'QR generator state refreshed.' });
         setTimeout(() => setActionMsg(null), 2000);
@@ -266,11 +304,10 @@ export default function QrGenerator() {
     };
 
     const isExpired = timeLeft !== null && timeLeft <= 0;
-    const remainingGenerations = 10 - qrGenCount >= 0 ? 10 - qrGenCount : 0;
+    const remainingGenerations = Math.max(0, MAX_QR_PER_SESSION - qrGenCount);
 
     return (
         <div className="space-y-4">
-            {/* Success/Error Banner Toast */}
             {actionMsg && (
                 <div className={`p-3 rounded-2xl border text-xs flex items-center gap-2 shadow-lg animate-in fade-in duration-200 ${
                     actionMsg.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-red-500/10 border-red-500/20 text-red-300'
@@ -281,14 +318,13 @@ export default function QrGenerator() {
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-                {/* Left Generator Panel */}
                 <div className="md:col-span-6 rounded-3xl border border-slate-800 bg-slate-900/60 p-6 shadow-xl space-y-4">
                     <div className="flex items-center justify-between">
                         <h2 className="text-base font-bold text-white flex items-center gap-2">
                             <QrCode className="w-5 h-5 text-emerald-400" /> Session QR Generator{' '}
-                            {ALLOW_ANYDAY_TESTING && (
+                            {allowAnyDay && (
                                 <span className="text-[10px] bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-md">
-                                    Testing Mode Active
+                                    Any-Day Mode Active
                                 </span>
                             )}
                         </h2>
@@ -303,11 +339,13 @@ export default function QrGenerator() {
                     </div>
 
                     <div>
-                        <label className="block text-[11px] font-medium text-slate-400 mb-1">Select Session Date</label>
+                        <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                            Select Session Date {allowAnyDay ? '(Any Day Mode)' : '(Sunday Only)'}
+                        </label>
                         <input
                             type="date"
                             value={selectedSessionDate}
-                            onChange={(e) => setSelectedSessionDate(e.target.value)}
+                            onChange={(e) => handleDateChange(e.target.value)}
                             className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 font-semibold focus:outline-none [&::-webkit-calendar-picker-indicator]:filter [&::-webkit-calendar-picker-indicator]:invert cursor-pointer"
                         />
                     </div>
@@ -322,11 +360,10 @@ export default function QrGenerator() {
                         onClick={() => handleGenerateQrRequest(selectedSessionDate)}
                         className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 py-3 text-xs font-semibold text-white shadow transition cursor-pointer"
                     >
-                        Generate Active Session QR ({remainingGenerations} left today)
+                        Generate Active Session QR ({remainingGenerations} left for {selectedSessionDate || 'session'})
                     </button>
                 </div>
 
-                {/* Right Display & Action Panel */}
                 <div className="md:col-span-6 rounded-3xl border border-slate-800 bg-slate-900/60 p-6 shadow-xl flex flex-col items-center justify-center text-center space-y-4">
                     {activeQrCode && !isExpired ? (
                         <div className="space-y-3 w-full flex flex-col items-center">
@@ -339,14 +376,12 @@ export default function QrGenerator() {
                                 />
                                 <p className="text-[11px] text-slate-900 font-bold">{selectedSessionDate}</p>
 
-                                {/* Live Countdown Badge */}
                                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-xs font-extrabold">
                                     <Clock className="w-3.5 h-3.5 animate-spin" />
                                     <span>Expires in: {timeLeft !== null ? formatTime(timeLeft) : '60:00'}</span>
                                 </div>
                             </div>
 
-                            {/* Print and Save Actions */}
                             <div className="grid grid-cols-2 gap-2 w-full max-w-xs pt-1">
                                 <button
                                     onClick={handlePrint}
@@ -370,7 +405,6 @@ export default function QrGenerator() {
                 </div>
             </div>
 
-            {/* Confirmation Modal */}
             <ConfirmationModal
                 isOpen={confirmModalOpen}
                 title="Confirm QR Code Generation"

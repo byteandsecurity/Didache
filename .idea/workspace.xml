@@ -4,8 +4,31 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="948377a2-abc1-4ba0-89bb-2252ae26171a" name="Changes" comment="Database Update">
+    <list default="true" id="948377a2-abc1-4ba0-89bb-2252ae26171a" name="Changes" comment="clean production code, add member profile fields, and unify analytics refresh:&#10;- Remove testing flags, toggles, and debug bypasses across MemberRoster, QrGenerator, and geolocation verification&#10;- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count&#10;- Add a single top-level Refresh control and align container styling on the Executive Analytics dashboard">
+      <change afterPath="$PROJECT_DIR$/lib/sundayDates.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/lib/testControls.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/Test/member/MemeberAnalyticsTest.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/member/MemeberAnalytics.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/Test/member/QrScannerTest.tsx" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/admin/MemberRoster.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/MemberRoster.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/admin/OverviewAnalytics.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/OverviewAnalytics.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/admin/analytics/DailyView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/analytics/DailyView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/admin/analytics/MonthlyView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/analytics/MonthlyView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/admin/analytics/QuaterlyView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/analytics/QuaterlyView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/admin/analytics/YearlyView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/analytics/YearlyView.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/guest/GuestQrScanner.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/guest/GuestQrScanner.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/member/MemberAnalytics.tsx" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/member/QrScanner.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/member/QrScanner.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/admin/analytics/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/analytics/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/admin/dashboard/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/dashboard/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/checking/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/checking/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app/member/dashboard/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/member/dashboard/page.tsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/analytics/admin/engine.ts" beforeDir="false" afterPath="$PROJECT_DIR$/lib/analytics/admin/engine.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/geofence.ts" beforeDir="false" afterPath="$PROJECT_DIR$/lib/geofence.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/offlineSync.ts" beforeDir="false" afterPath="$PROJECT_DIR$/lib/offlineSync.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/supabase/client.ts" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/supabase/server.ts" beforeDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -47,61 +70,61 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.000020212144757" />
-      <entry key="MS500" value="1.1982116587953202" />
-      <entry key="S2" value="2.121560415934092" />
-      <entry key="S5" value="2.5868229585481535" />
-      <entry key="S10" value="2.7814602516387126" />
-      <entry key="S30" value="2.9244198154221346" />
-      <entry key="S60" value="2.971701961502356" />
-      <entry key="M2" value="3.097546125969581" />
-      <entry key="M5" value="3.845556559871504" />
-      <entry key="M10" value="4.977968189381103" />
-      <entry key="M15" value="5.702848466953801" />
-      <entry key="M30" value="8.240432933097917" />
-      <entry key="H1" value="19.37918516186295" />
-      <entry key="H2" value="43.15442304117607" />
-      <entry key="H4" value="74.78936451848863" />
-      <entry key="D1" value="283.3796963746969" />
-      <entry key="W1" value="593.909891191269" />
+      <entry key="MS100" value="1.0000196713506573" />
+      <entry key="MS500" value="1.277584371236916" />
+      <entry key="S2" value="2.997337279111143" />
+      <entry key="S5" value="4.0216421639120625" />
+      <entry key="S10" value="4.474944110923477" />
+      <entry key="S30" value="4.81630671076816" />
+      <entry key="S60" value="4.907021814582691" />
+      <entry key="M2" value="4.953224348201786" />
+      <entry key="M5" value="4.981220669987382" />
+      <entry key="M10" value="4.991545513265999" />
+      <entry key="M15" value="5.014530368416776" />
+      <entry key="M30" value="5.567048941403632" />
+      <entry key="H1" value="9.942154893117719" />
+      <entry key="H2" value="26.53740740795603" />
+      <entry key="H4" value="58.401734896089536" />
+      <entry key="D1" value="275.0181049231009" />
+      <entry key="W1" value="599.0001247718311" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
       <entry key="MS500" value="0.0" />
       <entry key="S2" value="0.0" />
       <entry key="S5" value="0.0" />
-      <entry key="S10" value="0.0" />
-      <entry key="S30" value="2.1866543553565997E-158" />
-      <entry key="S60" value="1.9819851754306558E-79" />
-      <entry key="M2" value="6.203486365540759E-40" />
-      <entry key="M5" value="3.133912083763321E-16" />
-      <entry key="M10" value="2.503121971560373E-8" />
-      <entry key="M15" value="1.0843856478700381E-5" />
-      <entry key="M30" value="0.005265729829592269" />
-      <entry key="H1" value="0.1895626927979373" />
-      <entry key="H2" value="1.7602048513833335" />
-      <entry key="H4" value="6.4249719775027625" />
-      <entry key="D1" value="42.45963103456042" />
-      <entry key="W1" value="96.14531104292404" />
+      <entry key="S10" value="1.5329436555926336E-260" />
+      <entry key="S30" value="2.484136164731695E-87" />
+      <entry key="S60" value="4.984110918440412E-44" />
+      <entry key="M2" value="2.2325122437380763E-22" />
+      <entry key="M5" value="2.185332576363697E-9" />
+      <entry key="M10" value="4.674754201184368E-5" />
+      <entry key="M15" value="0.0012977085801871818" />
+      <entry key="M30" value="0.0362122796533214" />
+      <entry key="H1" value="0.2256881802447247" />
+      <entry key="H2" value="1.201556354979926" />
+      <entry key="H4" value="4.8981812125187565" />
+      <entry key="D1" value="40.54814782000091" />
+      <entry key="W1" value="96.18771694408856" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.06607982670850802" />
-      <entry key="MS500" value="0.7682117581591055" />
-      <entry key="S2" value="1.9783462573098556" />
-      <entry key="S5" value="2.524658298803173" />
-      <entry key="S10" value="2.749428421323093" />
-      <entry key="S30" value="2.913515048194324" />
-      <entry key="S60" value="2.966142582417443" />
-      <entry key="M2" value="3.094397362042956" />
-      <entry key="M5" value="3.8437749874232776" />
-      <entry key="M10" value="4.976845357538036" />
-      <entry key="M15" value="5.702023250567778" />
-      <entry key="M30" value="8.245010812383088" />
-      <entry key="H1" value="19.567418613345588" />
-      <entry key="H2" value="44.91197083081779" />
-      <entry key="H4" value="81.21079331879672" />
-      <entry key="D1" value="325.8359598013136" />
-      <entry key="W1" value="690.0541449839695" />
+      <entry key="MS100" value="0.5321997275603377" />
+      <entry key="MS500" value="1.1209418134595799" />
+      <entry key="S2" value="2.8231437513191673" />
+      <entry key="S5" value="3.904834795765124" />
+      <entry key="S10" value="4.404752985820144" />
+      <entry key="S30" value="4.789786020658413" />
+      <entry key="S60" value="4.8933350513026515" />
+      <entry key="M2" value="4.9462714794709335" />
+      <entry key="M5" value="4.978412870528159" />
+      <entry key="M10" value="4.990183020382069" />
+      <entry key="M15" value="5.014872340915702" />
+      <entry key="M30" value="5.602564519290999" />
+      <entry key="H1" value="10.166828329617678" />
+      <entry key="H2" value="27.73708599729356" />
+      <entry key="H4" value="63.29706319064152" />
+      <entry key="D1" value="315.5629934162791" />
+      <entry key="W1" value="695.1867771896932" />
     </decayedShown>
   </component>
   <component name="ProblemsViewState">
@@ -155,6 +178,7 @@
       <recent name="C:\Users\gbeng\WebstormProjects\didache-x-milkandhoney\app\member" />
     </key>
     <key name="MoveFile.RECENT_KEYS">
+      <recent name="C:\Users\gbeng\WebstormProjects\didache-x-milkandhoney\Components\member" />
       <recent name="C:\Users\gbeng\WebstormProjects\didache-x-milkandhoney\app" />
       <recent name="C:\Users\gbeng\WebstormProjects\didache-x-milkandhoney\app\member" />
       <recent name="C:\Users\gbeng\WebstormProjects\didache-x-milkandhoney\app\auth\admin" />
@@ -217,23 +241,7 @@
       <workItem from="1794916097691" duration="301000" />
       <workItem from="1796125552330" duration="9913000" />
       <workItem from="1796136317814" duration="293000" />
-      <workItem from="1796136728306" duration="4775000" />
-    </task>
-    <task id="LOCAL-00001" summary="Friction-free member onboarding, auth, and responsive UI:&#10;- Responsive landing page with emerald/indigo ambient lighting and mobile-first design.&#10;- Frictionless member registration &amp; login using phone numbers (no passwords required for church members).&#10;- Added localStorage form draft persistence to prevent data loss on mobile browser reloads.&#10;- Created dedicated admin login route with role verification.&#10;- Wrapped search params in Suspense and configured Supabase RLS policies for smooth database inserts.&#10;- Included Vercel Analytics and Speed Insights in root layout.">
-      <option name="closed" value="true" />
-      <created>1793579966834</created>
-      <option name="number" value="00001" />
-      <option name="presentableId" value="LOCAL-00001" />
-      <option name="project" value="LOCAL" />
-      <updated>1793579966834</updated>
-    </task>
-    <task id="LOCAL-00002" summary="Complete member portal, dynamic analytics &amp; offline sync:&#10; - Fully responsive member dashboard (`app/member/dashboard/page.tsx`) with real-time profile management and editing.&#10;  - Integrated dedicated Sunday School Department Support and Byte &amp; Security technical support cards.&#10;  - Implemented dynamic monthly attendance analytics grid and stats toggle that automatically adjusts for months with 4 or 5 Sundays.&#10;  - Built robust offline-first attendance queuing (`localStorage` fallback) with automatic background syncing via `OfflineSyncProvider` and `navigator.onLine` listeners.&#10;  - Resolved TypeScript promise handling (`void` prefixes) and linter warnings across auth, layout, and sync utilities.">
-      <option name="closed" value="true" />
-      <created>1793583954346</created>
-      <option name="number" value="00002" />
-      <option name="presentableId" value="LOCAL-00002" />
-      <option name="project" value="LOCAL" />
-      <updated>1793583954346</updated>
+      <workItem from="1796136728306" duration="18588000" />
     </task>
     <task id="LOCAL-00003" summary="Fix(security): resolve admin RLS recursion error and add isolated admin_profiles schema:&#10; - Admin login page set.&#10; - Super Admin created initialized in Supabase.&#10; - Fix async and hydration errors in login and register for members.">
       <option name="closed" value="true" />
@@ -611,7 +619,23 @@
       <option name="project" value="LOCAL" />
       <updated>1796152867520</updated>
     </task>
-    <option name="localTasksCounter" value="50" />
+    <task id="LOCAL-00050" summary="Database Update">
+      <option name="closed" value="true" />
+      <created>1796155426712</created>
+      <option name="number" value="00050" />
+      <option name="presentableId" value="LOCAL-00050" />
+      <option name="project" value="LOCAL" />
+      <updated>1796155426717</updated>
+    </task>
+    <task id="LOCAL-00051" summary="clean production code, add member profile fields, and unify analytics refresh:&#10;- Remove testing flags, toggles, and debug bypasses across MemberRoster, QrGenerator, and geolocation verification&#10;- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count&#10;- Add a single top-level Refresh control and align container styling on the Executive Analytics dashboard">
+      <option name="closed" value="true" />
+      <created>1796166580643</created>
+      <option name="number" value="00051" />
+      <option name="presentableId" value="LOCAL-00051" />
+      <option name="project" value="LOCAL" />
+      <updated>1796166580645</updated>
+    </task>
+    <option name="localTasksCounter" value="52" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -629,7 +653,6 @@
     </option>
   </component>
   <component name="VcsManagerConfiguration">
-    <MESSAGE value="Fix(build): defer new Date() state initialization to useEffect to resolve Vercel pre-render error" />
     <MESSAGE value="Change to url for QR Code" />
     <MESSAGE value="QR CODE: Added livestream to get live view of the code" />
     <MESSAGE value="QR CODE: implement smart QR check-in gateway, duplicate registration prevention, and update guest_profiles schema" />
@@ -654,6 +677,7 @@
     <MESSAGE value="Secure check-in flow with URL expiration fix" />
     <MESSAGE value="Byte&amp;Security Check-In and OfflineSync" />
     <MESSAGE value="Database Update" />
-    <option name="LAST_COMMIT_MESSAGE" value="Database Update" />
+    <MESSAGE value="clean production code, add member profile fields, and unify analytics refresh:&#10;- Remove testing flags, toggles, and debug bypasses across MemberRoster, QrGenerator, and geolocation verification&#10;- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count&#10;- Add a single top-level Refresh control and align container styling on the Executive Analytics dashboard" />
+    <option name="LAST_COMMIT_MESSAGE" value="clean production code, add member profile fields, and unify analytics refresh:&#10;- Remove testing flags, toggles, and debug bypasses across MemberRoster, QrGenerator, and geolocation verification&#10;- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count&#10;- Add a single top-level Refresh control and align container styling on the Executive Analytics dashboard" />
   </component>
 </project>

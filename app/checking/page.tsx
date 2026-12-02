@@ -14,6 +14,7 @@ import {
 } from '@/app/actions/attendance';
 import { recordAttendance, syncOfflineQueue } from '@/lib/offlineSync';
 import { verifyUserLocation } from '@/lib/geofence';
+import { useDevTestConfig } from '@/lib/testControls';
 
 import LoadingSpinner from '@/Components/LoadingSpinner';
 import { DidacheGeometricIcon } from '@/Components/DidacheIcon';
@@ -25,7 +26,14 @@ function normalizeDateKey(raw?: string | null): string {
     return raw.slice(0, 10);
 }
 
+function isSundayDateStr(dateStr: string): boolean {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    if (!y || !m || !d) return false;
+    return new Date(y, m - 1, d).getDay() === 0;
+}
+
 function CheckInContent() {
+    const { config: testConfig } = useDevTestConfig();
     const router = useRouter();
     const searchParams = useSearchParams();
     const rawDateParam = searchParams.get('date');
@@ -41,8 +49,7 @@ function CheckInContent() {
         typeof navigator !== 'undefined' ? !navigator.onLine : false
     );
 
-    // Unified Security Lock State
-    const [blockReason, setBlockReason] = useState<'expired' | 'geofence' | null>(null);
+    const [blockReason, setBlockReason] = useState<'expired' | 'geofence' | 'not_sunday' | null>(null);
     const [locationMessage, setLocationMessage] = useState<string>('');
     const [hasMemberSession, setHasMemberSession] = useState<boolean>(false);
 
@@ -68,6 +75,12 @@ function CheckInContent() {
         setBlockReason(null);
         setLocationMessage('');
         setAlreadyCheckedIn(false);
+
+        if (!testConfig.anyDayMode && !isSundayDateStr(dateParam)) {
+            setBlockReason('not_sunday');
+            setChecking(false);
+            return;
+        }
 
         const expiryTime = rawExpiresParam ? parseInt(rawExpiresParam, 10) : null;
         const isUrlExpired = Boolean(expiryTime && !Number.isNaN(expiryTime) && Date.now() > expiryTime);
@@ -113,8 +126,8 @@ function CheckInContent() {
             return;
         }
 
-        // 2. GEOFENCE CHECK (Bypassed when offline or in local testing bypass)
-        if (isOnline) {
+        // 2. GEOFENCE CHECK (Bypassed when offline or when bypassGeofence is active in dev controls)
+        if (isOnline && !testConfig.bypassGeofence) {
             const geoCheck = await verifyUserLocation();
             if (!geoCheck.allowed) {
                 setLocationMessage(geoCheck.message || 'You must be within 100m of the venue to check in.');
@@ -168,10 +181,9 @@ function CheckInContent() {
         }
 
         setChecking(false);
-    }, [dateParam, rawDateParam, rawExpiresParam]);
+    }, [dateParam, rawDateParam, rawExpiresParam, testConfig.anyDayMode, testConfig.bypassGeofence]);
 
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         void processCheckIn();
     }, [processCheckIn]);
 
@@ -207,21 +219,31 @@ function CheckInContent() {
                 {blockReason ? (
                     <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-8 text-center space-y-5 shadow-2xl backdrop-blur-xl">
                         <div className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border ${
-                            blockReason === 'expired'
+                            blockReason === 'expired' || blockReason === 'not_sunday'
                                 ? 'bg-amber-500/10 border-amber-500/30 text-amber-400'
                                 : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
                         }`}>
-                            {blockReason === 'expired' ? <Clock className="h-8 w-8" /> : <ShieldAlert className="h-8 w-8" />}
+                            {blockReason === 'expired' || blockReason === 'not_sunday' ? (
+                                <Clock className="h-8 w-8" />
+                            ) : (
+                                <ShieldAlert className="h-8 w-8" />
+                            )}
                         </div>
 
                         <div className="space-y-2">
                             <h2 className="text-xl font-bold text-white">
-                                {blockReason === 'expired' ? 'Check-In Code Expired' : 'Location Verification Failed'}
+                                {blockReason === 'expired'
+                                    ? 'Check-In Code Expired'
+                                    : blockReason === 'not_sunday'
+                                        ? 'Sunday-Only Check-In Preview'
+                                        : 'Location Verification Failed'}
                             </h2>
                             <p className="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
                                 {blockReason === 'expired'
                                     ? 'This QR code has expired. Please ask the coordinator for a new active QR code, or continue below to scan it.'
-                                    : locationMessage}
+                                    : blockReason === 'not_sunday'
+                                        ? `Any-Day Testing is currently turned OFF (${dateParam} is not a Sunday). Enable Any-Day Testing in Dev Controls or test on a Sunday date.`
+                                        : locationMessage}
                             </p>
                         </div>
 
@@ -410,6 +432,8 @@ function CheckInContent() {
                     setShowScannerModal(false);
                     void processCheckIn();
                 }}
+                bypassGeofence={testConfig.bypassGeofence}
+                anyDayMode={testConfig.anyDayMode}
             />
 
             <Footer />

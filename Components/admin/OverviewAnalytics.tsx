@@ -1,12 +1,13 @@
 'use client';
 
-import React, {useState, useMemo, useEffect} from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
     Users, ChevronDown, UserCheck, UserX,
     HeartHandshake, Beaker, PlusCircle, BarChart3, ArrowRight, Award
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { MemberProfile, GuestProfile, AttendanceRecord, SessionRecord } from '@/types/admin';
+import { useDevTestConfig } from '@/lib/testControls';
 
 interface OverviewAnalyticsProps {
     members: MemberProfile[];
@@ -15,13 +16,23 @@ interface OverviewAnalyticsProps {
     sessions: SessionRecord[];
 }
 
+function getLocalDateKey(date = new Date()): string {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
 export default function OverviewAnalytics({ members = [], guests = [], attendance = [], sessions = [] }: OverviewAnalyticsProps) {
     const router = useRouter();
-    const now = new Date();
+    const { config: testConfig, updateConfig } = useDevTestConfig();
 
-    // 🧪 TESTING MODE & SIMULATION
-    const [testSimulatedDate, setTestSimulatedDate] = useState<string>(now.toISOString().split('T')[0]);
+    const [testSimulatedDate, setTestSimulatedDate] = useState<string>(() => getLocalDateKey());
     const [localAttendance, setLocalAttendance] = useState<AttendanceRecord[]>(attendance);
+
+    useEffect(() => {
+        setLocalAttendance(attendance);
+    }, [attendance]);
 
     // Core Worshipper Counts
     const activeMembers = members.filter((m) => !m.is_deleted);
@@ -37,7 +48,7 @@ export default function OverviewAnalytics({ members = [], guests = [], attendanc
     const normalizeDate = (raw?: string | Date | null): string => {
         if (!raw) return '';
         if (typeof raw === 'string') return raw.slice(0, 10);
-        if (raw instanceof Date) return raw.toISOString().slice(0, 10);
+        if (raw instanceof Date && !Number.isNaN(raw.getTime())) return getLocalDateKey(raw);
         return '';
     };
 
@@ -85,6 +96,9 @@ export default function OverviewAnalytics({ members = [], guests = [], attendanc
     const dailyTurnoutRate = activeMembers.length > 0 ? Math.round((dailyAttendedMembers.length / activeMembers.length) * 100) : 0;
 
     const handleSimulateCheckIn = () => {
+        if (!testConfig.anyDayMode) {
+            updateConfig({ anyDayMode: true });
+        }
         if (activeMembers.length === 0) return;
         const randomMember = activeMembers[Math.floor(Math.random() * activeMembers.length)];
         if (dailyPresentMemberIds.has(randomMember.id)) return;
@@ -95,7 +109,7 @@ export default function OverviewAnalytics({ members = [], guests = [], attendanc
             session_date: activeDailyDate,
             checked_in_at: new Date().toISOString(),
         };
-        setLocalAttendance([newRecord, ...localAttendance]);
+        setLocalAttendance((prev) => [newRecord, ...prev]);
     };
 
     return (
@@ -127,7 +141,7 @@ export default function OverviewAnalytics({ members = [], guests = [], attendanc
 
             {/* Demographic Split Preview */}
             <div className="rounded-3xl border border-slate-800 bg-slate-900/60 p-5 shadow-xl space-y-3">
-                <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Demographic & Gender Split</h3>
+                <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Demographic &amp; Gender Split</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                     <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800">
                         <span className="text-slate-400 font-medium">Members Gender Split</span>
@@ -153,7 +167,7 @@ export default function OverviewAnalytics({ members = [], guests = [], attendanc
                 </div>
             </div>
 
-            {/* 🚀 Executive Analytics Engine Gateway Banner */}
+            {/* Executive Analytics Engine Gateway Banner */}
             <div className="rounded-3xl border border-emerald-500/40 bg-linear-to-r from-emerald-950/80 via-slate-900 to-slate-900 p-6 sm:p-8 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-6 backdrop-blur-xl">
                 <div className="space-y-2 text-center sm:text-left">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400 uppercase tracking-wider bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
@@ -166,6 +180,7 @@ export default function OverviewAnalytics({ members = [], guests = [], attendanc
                 </div>
 
                 <button
+                    type="button"
                     onClick={() => router.push('/admin/analytics')}
                     className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 px-6 py-3.5 text-xs font-semibold text-white shadow-xl shadow-emerald-600/30 transition-all transform hover:-translate-y-0.5 shrink-0 cursor-pointer"
                 >
@@ -177,14 +192,29 @@ export default function OverviewAnalytics({ members = [], guests = [], attendanc
             {/* Daily Operational Snapshot & Testing Bar */}
             <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 sm:p-8 shadow-2xl space-y-6">
 
-                {/* 🧪 Testing Control Bar */}
+                {/* Testing Control Bar */}
                 <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
                     <div className="flex items-center gap-2 font-semibold">
                         <Beaker className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Daily Simulation Engine: Test Any Date & Check-Ins</span>
+                        <span>
+                            Daily Simulation Engine: Test Any Date &amp; Check-Ins
+                            {testConfig.anyDayMode ? ' • Any-Day Mode Active' : ''}
+                        </span>
                     </div>
 
                     <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
+                        <button
+                            type="button"
+                            onClick={() => updateConfig({ anyDayMode: !testConfig.anyDayMode })}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold border transition cursor-pointer ${
+                                testConfig.anyDayMode
+                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                    : 'bg-slate-950 text-slate-300 border-slate-700'
+                            }`}
+                        >
+                            Any-Day: {testConfig.anyDayMode ? 'ON' : 'OFF'}
+                        </button>
+
                         <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
                             <label className="text-[11px] text-amber-300 whitespace-nowrap">Simulate Date:</label>
                             <input
@@ -196,6 +226,7 @@ export default function OverviewAnalytics({ members = [], guests = [], attendanc
                         </div>
 
                         <button
+                            type="button"
                             onClick={handleSimulateCheckIn}
                             className="inline-flex items-center gap-1 rounded-lg bg-amber-500 hover:bg-amber-400 px-3 py-1 text-xs font-semibold text-slate-950 transition cursor-pointer shrink-0"
                         >

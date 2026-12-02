@@ -25,6 +25,13 @@ const MEMBER_ATTENDANCE_KEY = 'didache_offline_attendance';
 const GUEST_ATTENDANCE_KEY = 'didache_offline_guest_attendance';
 const QUEUE_KEY = 'didache_offline_queue';
 
+function getLocalDateKey(date = new Date()): string {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
 async function registerBackgroundSync(tag: string) {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
     try {
@@ -54,7 +61,7 @@ export async function recordAttendance(userId: string, _sessionId?: string, sess
 
         const newRecord: StoredOfflineAttendance = {
             user_id: userId,
-            session_date: (sessionDate || new Date().toISOString()).slice(0, 10),
+            session_date: (sessionDate || getLocalDateKey()).slice(0, 10),
             checked_in_at: new Date().toISOString(),
             synced: false,
         };
@@ -88,7 +95,7 @@ export async function recordGuestAttendance(guestId: string, sessionDate: string
 
         const newRecord: StoredOfflineGuestAttendance = {
             guest_id: guestId,
-            session_date: sessionDate.slice(0, 10),
+            session_date: (sessionDate || getLocalDateKey()).slice(0, 10),
             checked_in_at: new Date().toISOString(),
             synced: false,
         };
