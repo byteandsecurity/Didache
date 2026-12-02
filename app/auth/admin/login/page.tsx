@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { loginAdmin, logoutAdmin } from '@/app/actions/adminAuth';
 import { ShieldCheck, Lock, Mail, ArrowRight, ArrowLeft, CheckCircle2, EyeOff, Eye } from 'lucide-react';
@@ -17,15 +17,30 @@ export default function AdminPortalPage() {
 
     const router = useRouter();
 
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
+    const resetFormFields = useCallback(() => {
+        setEmail('');
+        setPassword('');
+        setShowPassword(false);
         setLoading(false);
+        setErrorMsg(null);
     }, []);
+
+    useEffect(() => {
+        resetFormFields();
+
+        const handlePageShow = () => {
+            resetFormFields();
+        };
+
+        window.addEventListener('pageshow', handlePageShow);
+        return () => window.removeEventListener('pageshow', handlePageShow);
+    }, [resetFormFields]);
 
     const clearStoredAdminMeta = () => {
         if (typeof window === 'undefined') return;
         localStorage.removeItem('didache_admin_name');
         localStorage.removeItem('didache_admin_role');
+        localStorage.removeItem('didache_admin_email');
     };
 
     const handleBack = () => {
@@ -63,8 +78,11 @@ export default function AdminPortalPage() {
                     `${result.admin.first_name} ${result.admin.last_name}`.trim()
                 );
                 localStorage.setItem('didache_admin_role', result.admin.role);
+                localStorage.setItem('didache_admin_email', normalizedEmail);
             }
 
+            setEmail('');
+            setPassword('');
             router.push('/admin/dashboard');
         } catch (err) {
             console.error('Admin sign-in error:', err);
@@ -139,7 +157,7 @@ export default function AdminPortalPage() {
                                 </div>
                             )}
 
-                            <form onSubmit={(e) => void handleAdminLogin(e)} className="space-y-4">
+                            <form onSubmit={(e) => void handleAdminLogin(e)} autoComplete="off" className="space-y-4">
                                 <div>
                                     <label className="block text-xs font-medium text-slate-300 mb-1.5">
                                         Admin Email
@@ -149,7 +167,7 @@ export default function AdminPortalPage() {
                                         <input
                                             type="email"
                                             required
-                                            autoComplete="email"
+                                            autoComplete="off"
                                             value={email}
                                             onChange={(e) => setEmail(e.target.value)}
                                             placeholder="admin@milkandhoney.org"
@@ -167,7 +185,7 @@ export default function AdminPortalPage() {
                                         <input
                                             type={showPassword ? 'text' : 'password'}
                                             required
-                                            autoComplete="current-password"
+                                            autoComplete="new-password"
                                             value={password}
                                             onChange={(e) => setPassword(e.target.value)}
                                             placeholder="••••••••"

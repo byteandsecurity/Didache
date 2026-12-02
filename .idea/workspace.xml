@@ -4,7 +4,9 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="948377a2-abc1-4ba0-89bb-2252ae26171a" name="Changes" comment="Admin Sign Out Error fixed" />
+    <list default="true" id="948377a2-abc1-4ba0-89bb-2252ae26171a" name="Changes" comment="Admin Sign Out Error fixed">
+      <change beforePath="$PROJECT_DIR$/app/auth/admin/login/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/auth/admin/login/page.tsx" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -216,23 +218,7 @@
       <workItem from="1794916097691" duration="301000" />
       <workItem from="1796125552330" duration="9913000" />
       <workItem from="1796136317814" duration="293000" />
-      <workItem from="1796136728306" duration="21430000" />
-    </task>
-    <task id="LOCAL-00010" summary="QR CODE: implement smart QR check-in gateway, duplicate registration prevention, and update guest_profiles schema">
-      <option name="closed" value="true" />
-      <created>1793631005071</created>
-      <option name="number" value="00010" />
-      <option name="presentableId" value="LOCAL-00010" />
-      <option name="project" value="LOCAL" />
-      <updated>1793631005071</updated>
-    </task>
-    <task id="LOCAL-00011" summary="QR CODE: implement smart QR check-in gateway, duplicate registration prevention, and update guest_profiles schema">
-      <option name="closed" value="true" />
-      <created>1793631157378</created>
-      <option name="number" value="00011" />
-      <option name="presentableId" value="LOCAL-00011" />
-      <option name="project" value="LOCAL" />
-      <updated>1793631157378</updated>
+      <workItem from="1796136728306" duration="21811000" />
     </task>
     <task id="LOCAL-00012" summary="QR CODE: implement smart QR check-in gateway, duplicate registration prevention, and update guest_profiles schema">
       <option name="closed" value="true" />
@@ -610,7 +596,23 @@
       <option name="project" value="LOCAL" />
       <updated>1796177099149</updated>
     </task>
-    <option name="localTasksCounter" value="59" />
+    <task id="LOCAL-00059" summary="Admin Sign Out Error fixed">
+      <option name="closed" value="true" />
+      <created>1796177268740</created>
+      <option name="number" value="00059" />
+      <option name="presentableId" value="LOCAL-00059" />
+      <option name="project" value="LOCAL" />
+      <updated>1796177268742</updated>
+    </task>
+    <task id="LOCAL-00060" summary="Admin Sign Out Error fixed">
+      <option name="closed" value="true" />
+      <created>1796177303360</created>
+      <option name="number" value="00060" />
+      <option name="presentableId" value="LOCAL-00060" />
+      <option name="project" value="LOCAL" />
+      <updated>1796177303362</updated>
+    </task>
+    <option name="localTasksCounter" value="61" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">

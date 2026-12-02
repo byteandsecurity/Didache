@@ -151,10 +151,14 @@ export default function AdminDashboard() {
         setLogoutConfirmOpen(false);
         setLoading(true);
         await logoutAdmin();
-        localStorage.removeItem('didache_admin_name');
-        localStorage.removeItem('didache_admin_role');
-        localStorage.removeItem('didache_admin_email');
-        localStorage.removeItem('didache_admin_active_tab');
+        if (typeof window !== 'undefined') {
+            localStorage.removeItem('didache_admin_name');
+            localStorage.removeItem('didache_admin_role');
+            localStorage.removeItem('didache_admin_email');
+            localStorage.removeItem('didache_admin_active_tab');
+            window.location.replace('/auth/admin/login');
+            return;
+        }
         router.replace('/auth/admin/login');
         router.refresh();
     };
