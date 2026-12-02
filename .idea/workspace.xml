@@ -4,7 +4,7 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="948377a2-abc1-4ba0-89bb-2252ae26171a" name="Changes" comment="- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count." />
+    <list default="true" id="948377a2-abc1-4ba0-89bb-2252ae26171a" name="Changes" comment="Admin Sign Out Error fixed" />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -24,7 +24,7 @@
     <option name="RECENT_BRANCH_BY_REPOSITORY">
       <map>
         <entry key="$PROJECT_DIR$" value="main" />
-        <entry key="$PROJECT_DIR$" value="main" />
+        <entry key="$PROJECT_DIR$" value="dev" />
       </map>
     </option>
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
@@ -45,23 +45,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0" />
-      <entry key="MS500" value="1.0" />
-      <entry key="S2" value="1.0" />
-      <entry key="S5" value="1.0" />
-      <entry key="S10" value="1.0" />
-      <entry key="S30" value="1.0" />
-      <entry key="S60" value="1.0" />
-      <entry key="M2" value="1.0" />
-      <entry key="M5" value="1.0000000448237727" />
-      <entry key="M10" value="1.0004735014883372" />
-      <entry key="M15" value="1.010430084041415" />
-      <entry key="M30" value="1.2538948024110983" />
-      <entry key="H1" value="3.123219579459604" />
-      <entry key="H2" value="13.263535274989536" />
-      <entry key="H4" value="40.70126500409476" />
-      <entry key="D1" value="258.883992081941" />
-      <entry key="W1" value="594.5207775851154" />
+      <entry key="MS100" value="1.0354026720323328" />
+      <entry key="MS500" value="1.5687685647391612" />
+      <entry key="S2" value="2.8955572767199205" />
+      <entry key="S5" value="4.3476209172905325" />
+      <entry key="S10" value="5.360789359494086" />
+      <entry key="S30" value="6.358279444196879" />
+      <entry key="S60" value="6.696371990225115" />
+      <entry key="M2" value="7.261683003747782" />
+      <entry key="M5" value="9.082303514487496" />
+      <entry key="M10" value="10.75194257933489" />
+      <entry key="M15" value="11.59413564874897" />
+      <entry key="M30" value="12.805710022153777" />
+      <entry key="H1" value="14.959673996364433" />
+      <entry key="H2" value="24.535107140304692" />
+      <entry key="H4" value="51.251708993213015" />
+      <entry key="D1" value="269.3444178941589" />
+      <entry key="W1" value="606.688264360949" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -69,37 +69,37 @@
       <entry key="S2" value="0.0" />
       <entry key="S5" value="0.0" />
       <entry key="S10" value="0.0" />
-      <entry key="S30" value="8.647720776336552E-168" />
-      <entry key="S60" value="2.9407007287951865E-84" />
-      <entry key="M2" value="1.7148471444403406E-42" />
-      <entry key="M5" value="1.9664828618794403E-17" />
-      <entry key="M10" value="4.434504435526799E-9" />
-      <entry key="M15" value="2.6991978427066795E-6" />
-      <entry key="M30" value="0.0016515230392634805" />
-      <entry key="H1" value="0.048197354426646015" />
-      <entry key="H2" value="0.5552663271758211" />
-      <entry key="H4" value="3.329763930853812" />
-      <entry key="D1" value="38.02192671742226" />
-      <entry key="W1" value="95.30784083983073" />
+      <entry key="S30" value="5.186365015473078E-180" />
+      <entry key="S60" value="2.277359219682541E-90" />
+      <entry key="M2" value="1.5090921839578075E-45" />
+      <entry key="M5" value="1.1789253544341295E-18" />
+      <entry key="M10" value="1.0857833175092132E-9" />
+      <entry key="M15" value="1.0564122587253265E-6" />
+      <entry key="M30" value="0.0010331990391676245" />
+      <entry key="H1" value="0.03812175437466243" />
+      <entry key="H2" value="0.493828529885067" />
+      <entry key="H4" value="3.1401533987962384" />
+      <entry key="D1" value="37.652200014608106" />
+      <entry key="W1" value="95.17488900007348" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.40895102927889054" />
-      <entry key="MS500" value="0.8362463999140628" />
-      <entry key="S2" value="0.956276680412056" />
-      <entry key="S5" value="0.9822757581595407" />
-      <entry key="S10" value="0.9910982585796126" />
-      <entry key="S30" value="0.997023904502027" />
-      <entry key="S60" value="0.9985108434574094" />
-      <entry key="M2" value="0.9992551443237154" />
-      <entry key="M5" value="0.9997020359243343" />
-      <entry key="M10" value="1.0003243567014104" />
-      <entry key="M15" value="1.0103314491740014" />
-      <entry key="M30" value="1.2554648768588592" />
-      <entry key="H1" value="3.171175390504343" />
-      <entry key="H2" value="13.817921425445313" />
-      <entry key="H4" value="44.0290833233399" />
-      <entry key="D1" value="296.90286149944166" />
-      <entry key="W1" value="689.827563488618" />
+      <entry key="MS100" value="0.9656100944924062" />
+      <entry key="MS500" value="1.545456493429545" />
+      <entry key="S2" value="2.8788884306665867" />
+      <entry key="S5" value="4.320383417109933" />
+      <entry key="S10" value="5.333751104724611" />
+      <entry key="S30" value="6.34350386354429" />
+      <entry key="S60" value="6.687591692031742" />
+      <entry key="M2" value="7.254291458687523" />
+      <entry key="M5" value="9.074484114708708" />
+      <entry key="M10" value="10.745845547297401" />
+      <entry key="M15" value="11.589374799180474" />
+      <entry key="M30" value="12.803922364318272" />
+      <entry key="H1" value="14.996102764536213" />
+      <entry key="H2" value="25.027370611739588" />
+      <entry key="H4" value="54.38962834086602" />
+      <entry key="D1" value="306.99352265159445" />
+      <entry key="W1" value="701.862090198364" />
     </decayedShown>
   </component>
   <component name="ProblemsViewState">
@@ -122,7 +122,7 @@
     "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "codeWithMe.voiceChat.enabledByDefault": "false",
-    "git-widget-placeholder": "dev",
+    "git-widget-placeholder": "main",
     "ignore.virus.scanning.warn.message": "true",
     "javascript.preferred.runtime.type.id": "node",
     "js.debugger.nextJs.config.created.client": "true",
@@ -216,31 +216,7 @@
       <workItem from="1794916097691" duration="301000" />
       <workItem from="1796125552330" duration="9913000" />
       <workItem from="1796136317814" duration="293000" />
-      <workItem from="1796136728306" duration="20062000" />
-    </task>
-    <task id="LOCAL-00005" summary="Add gender/email fields, guest edit/delete, dynamic attendance states, and persistent QR state">
-      <option name="closed" value="true" />
-      <created>1793625325807</created>
-      <option name="number" value="00005" />
-      <option name="presentableId" value="LOCAL-00005" />
-      <option name="project" value="LOCAL" />
-      <updated>1793625325807</updated>
-    </task>
-    <task id="LOCAL-00006" summary="Fix(build): defer new Date() state initialization to useEffect to resolve Vercel pre-render error">
-      <option name="closed" value="true" />
-      <created>1793625848270</created>
-      <option name="number" value="00006" />
-      <option name="presentableId" value="LOCAL-00006" />
-      <option name="project" value="LOCAL" />
-      <updated>1793625848270</updated>
-    </task>
-    <task id="LOCAL-00007" summary="Change to url for QR Code">
-      <option name="closed" value="true" />
-      <created>1793626493550</created>
-      <option name="number" value="00007" />
-      <option name="presentableId" value="LOCAL-00007" />
-      <option name="project" value="LOCAL" />
-      <updated>1793626493550</updated>
+      <workItem from="1796136728306" duration="20944000" />
     </task>
     <task id="LOCAL-00008" summary="QR CODE: Added livestream to get live view of the code">
       <option name="closed" value="true" />
@@ -610,7 +586,31 @@
       <option name="project" value="LOCAL" />
       <updated>1796175106011</updated>
     </task>
-    <option name="localTasksCounter" value="54" />
+    <task id="LOCAL-00054" summary="- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count.">
+      <option name="closed" value="true" />
+      <created>1796175572020</created>
+      <option name="number" value="00054" />
+      <option name="presentableId" value="LOCAL-00054" />
+      <option name="project" value="LOCAL" />
+      <updated>1796175572022</updated>
+    </task>
+    <task id="LOCAL-00055" summary="QrGenerator Updated">
+      <option name="closed" value="true" />
+      <created>1796175835232</created>
+      <option name="number" value="00055" />
+      <option name="presentableId" value="LOCAL-00055" />
+      <option name="project" value="LOCAL" />
+      <updated>1796175835232</updated>
+    </task>
+    <task id="LOCAL-00056" summary="Admin Sign Out Error fixed">
+      <option name="closed" value="true" />
+      <created>1796176257337</created>
+      <option name="number" value="00056" />
+      <option name="presentableId" value="LOCAL-00056" />
+      <option name="project" value="LOCAL" />
+      <updated>1796176257341</updated>
+    </task>
+    <option name="localTasksCounter" value="57" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -628,8 +628,6 @@
     </option>
   </component>
   <component name="VcsManagerConfiguration">
-    <MESSAGE value="QR CODE: Added livestream to get live view of the code" />
-    <MESSAGE value="QR CODE: implement smart QR check-in gateway, duplicate registration prevention, and update guest_profiles schema" />
     <MESSAGE value="Modularize dashboard into independent components, add mobile responsiveness, custom modals, and dynamic date/month filtering&#10;- Modularize Admin Dashboard into independent components inside components/admin/&#10;- Extract Sunday School Analytics Engine into components/admin/analytics/AttendanceTrends.tsx&#10;- Move Attendance Legend banner from OverviewAnalytics into MemberRoster header&#10;- Add mobile-first collapsible dropdowns for Key Metrics and Demographic Split in OverviewAnalytics&#10;- Update MemberRoster with dynamic month selection (0 hardcoded dates) and responsive mobile card view&#10;- Update GuestManagement with calendar date picker, name search filter, colorful options, and mobile card view&#10;- Update QrGenerator with live ticking countdown timer (MM:SS) and expiration badge&#10;- Update StaffDirectory with custom confirmation delete modal, super admin restrictions, and 5-admin account limit check&#10;- Ensure foreign key constraint independence for admin profiles without Supabase Auth ties" />
     <MESSAGE value="Comprehensive update on profiles, auth, birthdays &amp; UX loaders:&#10;- Database &amp; Profiles: Made email optional in profiles table, stored date_of_birth as TEXT to support flexible year-agnostic (MM-DD) and full YYYY-MM-DD formats.&#10;- Auth Logic: Implemented .or() queries across phone_number and whatsapp_number for seamless login and registration without duplicate loops.&#10;- Birthday Directory: Added full 12-month accordion layout, collapsible active month Spotlight Hero with live countdown badges, and robust year-agnostic date parsing.&#10;- UI &amp; UX: Created a reusable LoadingSpinner component and integrated it across all member, guest, admin, and check-in portals.&#10;- Navigation: Implemented history-aware router.back() navigation across portals to preserve context when returning from sub-pages." />
     <MESSAGE value="Implement automated session upsert and fix member dashboard attendance stats" />
@@ -653,6 +651,8 @@
     <MESSAGE value="Database Update" />
     <MESSAGE value="clean production code, add member profile fields, and unify analytics refresh:&#10;- Remove testing flags, toggles, and debug bypasses across MemberRoster, QrGenerator, and geolocation verification&#10;- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count&#10;- Add a single top-level Refresh control and align container styling on the Executive Analytics dashboard" />
     <MESSAGE value="- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count." />
-    <option name="LAST_COMMIT_MESSAGE" value="- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count." />
+    <MESSAGE value="QrGenerator Updated" />
+    <MESSAGE value="Admin Sign Out Error fixed" />
+    <option name="LAST_COMMIT_MESSAGE" value="Admin Sign Out Error fixed" />
   </component>
 </project>

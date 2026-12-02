@@ -119,7 +119,8 @@ export default function AdminDashboard() {
         if (!payload.authorized || !payload.adminProfile) {
             await logoutAdmin();
             localStorage.removeItem('didache_admin_email');
-            router.push('/auth/admin/login');
+            router.replace('/auth/admin/login');
+            router.refresh();
             return;
         }
 
@@ -134,6 +135,7 @@ export default function AdminDashboard() {
     }, [router]);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         void fetchDashboardData();
     }, [fetchDashboardData]);
 
@@ -147,12 +149,14 @@ export default function AdminDashboard() {
 
     const executeLogout = async () => {
         setLogoutConfirmOpen(false);
+        setLoading(true);
         await logoutAdmin();
         localStorage.removeItem('didache_admin_name');
         localStorage.removeItem('didache_admin_role');
         localStorage.removeItem('didache_admin_email');
         localStorage.removeItem('didache_admin_active_tab');
-        router.push('/auth/admin/login');
+        router.replace('/auth/admin/login');
+        router.refresh();
     };
 
     if (loading) {
