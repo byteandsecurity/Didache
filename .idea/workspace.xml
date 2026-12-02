@@ -24,7 +24,7 @@
     <option name="RECENT_BRANCH_BY_REPOSITORY">
       <map>
         <entry key="$PROJECT_DIR$" value="main" />
-        <entry key="$PROJECT_DIR$" value="dev" />
+        <entry key="$PROJECT_DIR$" value="main" />
       </map>
     </option>
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
@@ -122,7 +122,7 @@
     "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "codeWithMe.voiceChat.enabledByDefault": "false",
-    "git-widget-placeholder": "main",
+    "git-widget-placeholder": "dev",
     "ignore.virus.scanning.warn.message": "true",
     "javascript.preferred.runtime.type.id": "node",
     "js.debugger.nextJs.config.created.client": "true",
@@ -216,23 +216,7 @@
       <workItem from="1794916097691" duration="301000" />
       <workItem from="1796125552330" duration="9913000" />
       <workItem from="1796136317814" duration="293000" />
-      <workItem from="1796136728306" duration="20944000" />
-    </task>
-    <task id="LOCAL-00008" summary="QR CODE: Added livestream to get live view of the code">
-      <option name="closed" value="true" />
-      <created>1793626976242</created>
-      <option name="number" value="00008" />
-      <option name="presentableId" value="LOCAL-00008" />
-      <option name="project" value="LOCAL" />
-      <updated>1793626976242</updated>
-    </task>
-    <task id="LOCAL-00009" summary="QR CODE: Added livestream to get live view of the code">
-      <option name="closed" value="true" />
-      <created>1793627115467</created>
-      <option name="number" value="00009" />
-      <option name="presentableId" value="LOCAL-00009" />
-      <option name="project" value="LOCAL" />
-      <updated>1793627115467</updated>
+      <workItem from="1796136728306" duration="21430000" />
     </task>
     <task id="LOCAL-00010" summary="QR CODE: implement smart QR check-in gateway, duplicate registration prevention, and update guest_profiles schema">
       <option name="closed" value="true" />
@@ -610,7 +594,23 @@
       <option name="project" value="LOCAL" />
       <updated>1796176257341</updated>
     </task>
-    <option name="localTasksCounter" value="57" />
+    <task id="LOCAL-00057" summary="Admin Sign Out Error fixed">
+      <option name="closed" value="true" />
+      <created>1796176754727</created>
+      <option name="number" value="00057" />
+      <option name="presentableId" value="LOCAL-00057" />
+      <option name="project" value="LOCAL" />
+      <updated>1796176754727</updated>
+    </task>
+    <task id="LOCAL-00058" summary="Admin Sign Out Error fixed">
+      <option name="closed" value="true" />
+      <created>1796177099146</created>
+      <option name="number" value="00058" />
+      <option name="presentableId" value="LOCAL-00058" />
+      <option name="project" value="LOCAL" />
+      <updated>1796177099149</updated>
+    </task>
+    <option name="localTasksCounter" value="59" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">

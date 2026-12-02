@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { loginAdmin, logoutAdmin } from '@/app/actions/adminAuth';
 import { ShieldCheck, Lock, Mail, ArrowRight, ArrowLeft, CheckCircle2, EyeOff, Eye } from 'lucide-react';
@@ -17,6 +17,10 @@ export default function AdminPortalPage() {
 
     const router = useRouter();
 
+    useEffect(() => {
+        setLoading(false);
+    }, []);
+
     const clearStoredAdminMeta = () => {
         if (typeof window === 'undefined') return;
         localStorage.removeItem('didache_admin_name');
@@ -24,11 +28,7 @@ export default function AdminPortalPage() {
     };
 
     const handleBack = () => {
-        if (typeof window !== 'undefined' && window.history.length > 1) {
-            router.back();
-        } else {
-            router.push('/');
-        }
+        router.push('/');
     };
 
     const handleAdminLogin = async (e: React.SyntheticEvent) => {
