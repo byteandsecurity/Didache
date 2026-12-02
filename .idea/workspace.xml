@@ -5,30 +5,9 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="948377a2-abc1-4ba0-89bb-2252ae26171a" name="Changes" comment="clean production code, add member profile fields, and unify analytics refresh:&#10;- Remove testing flags, toggles, and debug bypasses across MemberRoster, QrGenerator, and geolocation verification&#10;- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count&#10;- Add a single top-level Refresh control and align container styling on the Executive Analytics dashboard">
-      <change afterPath="$PROJECT_DIR$/lib/sundayDates.ts" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/lib/testControls.ts" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Components/Test/member/MemeberAnalyticsTest.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/member/MemeberAnalytics.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Components/Test/member/QrScannerTest.tsx" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/Components/admin/MemberRoster.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/MemberRoster.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Components/admin/OverviewAnalytics.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/OverviewAnalytics.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Components/admin/analytics/DailyView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/analytics/DailyView.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Components/admin/analytics/MonthlyView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/analytics/MonthlyView.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Components/admin/analytics/QuaterlyView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/analytics/QuaterlyView.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Components/admin/analytics/YearlyView.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/analytics/YearlyView.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Components/guest/GuestQrScanner.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/guest/GuestQrScanner.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Components/member/MemberAnalytics.tsx" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/Components/member/QrScanner.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/member/QrScanner.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/admin/analytics/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/analytics/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/admin/dashboard/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/admin/dashboard/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/checking/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/checking/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/app/member/dashboard/page.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/app/member/dashboard/page.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/analytics/admin/engine.ts" beforeDir="false" afterPath="$PROJECT_DIR$/lib/analytics/admin/engine.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/geofence.ts" beforeDir="false" afterPath="$PROJECT_DIR$/lib/geofence.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/offlineSync.ts" beforeDir="false" afterPath="$PROJECT_DIR$/lib/offlineSync.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/supabase/client.ts" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/supabase/server.ts" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/Components/admin/QrGenerator.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/Components/admin/QrGenerator.tsx" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -241,15 +220,7 @@
       <workItem from="1794916097691" duration="301000" />
       <workItem from="1796125552330" duration="9913000" />
       <workItem from="1796136317814" duration="293000" />
-      <workItem from="1796136728306" duration="18588000" />
-    </task>
-    <task id="LOCAL-00003" summary="Fix(security): resolve admin RLS recursion error and add isolated admin_profiles schema:&#10; - Admin login page set.&#10; - Super Admin created initialized in Supabase.&#10; - Fix async and hydration errors in login and register for members.">
-      <option name="closed" value="true" />
-      <created>1793590326439</created>
-      <option name="number" value="00003" />
-      <option name="presentableId" value="LOCAL-00003" />
-      <option name="project" value="LOCAL" />
-      <updated>1793590326439</updated>
+      <workItem from="1796136728306" duration="19662000" />
     </task>
     <task id="LOCAL-00004" summary="- Admin Dashboard">
       <option name="closed" value="true" />
@@ -635,7 +606,15 @@
       <option name="project" value="LOCAL" />
       <updated>1796166580645</updated>
     </task>
-    <option name="localTasksCounter" value="52" />
+    <task id="LOCAL-00052" summary="clean production code, add member profile fields, and unify analytics refresh:&#10;- Remove testing flags, toggles, and debug bypasses across MemberRoster, QrGenerator, and geolocation verification&#10;- Display and edit separate Phone and WhatsApp numbers, Occupation Type &amp; Detail, and optional-year Date of Birth in MemberRoster&#10;- Enforce Sunday-only QR generation with a per-date cap of 5 QR codes and accurate remaining count&#10;- Add a single top-level Refresh control and align container styling on the Executive Analytics dashboard">
+      <option name="closed" value="true" />
+      <created>1796173901578</created>
+      <option name="number" value="00052" />
+      <option name="presentableId" value="LOCAL-00052" />
+      <option name="project" value="LOCAL" />
+      <updated>1796173901579</updated>
+    </task>
+    <option name="localTasksCounter" value="53" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">

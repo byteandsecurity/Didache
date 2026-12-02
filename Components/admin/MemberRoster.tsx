@@ -27,6 +27,21 @@ import { MemberProfile, AttendanceRecord, SessionRecord } from '@/types/admin';
 
 const ALLOW_ANYDAY_ROSTER_TESTING = true;
 
+const MONTHS_LIST = [
+    { value: '01', label: 'January' },
+    { value: '02', label: 'February' },
+    { value: '03', label: 'March' },
+    { value: '04', label: 'April' },
+    { value: '05', label: 'May' },
+    { value: '06', label: 'June' },
+    { value: '07', label: 'July' },
+    { value: '08', label: 'August' },
+    { value: '09', label: 'September' },
+    { value: '10', label: 'October' },
+    { value: '11', label: 'November' },
+    { value: '12', label: 'December' },
+];
+
 interface MemberRosterProps {
     members?: MemberProfile[];
     attendance?: AttendanceRecord[];
@@ -90,6 +105,74 @@ function ConfirmationModal({
     );
 }
 
+function getMemberField(member: MemberProfile, keys: string[]): string {
+    const rec = member as unknown as Record<string, unknown>;
+    for (const key of keys) {
+        const val = rec[key];
+        if (typeof val === 'string' && val.trim().length > 0) {
+            return val.trim();
+        }
+    }
+    return '';
+}
+
+function parseDobParts(rawDob: unknown): { month: string; day: string; year: string } {
+    if (!rawDob) return { month: '', day: '', year: '' };
+    const str = String(rawDob).trim();
+
+    // Matches YYYY-MM-DD
+    const fullMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (fullMatch) {
+        return { year: fullMatch[1], month: fullMatch[2], day: fullMatch[3] };
+    }
+
+    // Matches MM-DD (year omitted)
+    const monthDayMatch = str.match(/^(\d{2})-(\d{2})$/);
+    if (monthDayMatch) {
+        return { year: '', month: monthDayMatch[1], day: monthDayMatch[2] };
+    }
+
+    return { month: '', day: '', year: '' };
+}
+
+function buildDobValue(month: string, day: string, year: string): string | undefined {
+    const cleanMonth = month.padStart(2, '0');
+    const cleanDay = day.padStart(2, '0');
+    const cleanYear = year.replace(/\D/g, '').slice(0, 4);
+
+    if (!month && !day && !cleanYear) return undefined;
+    if (cleanYear.length === 4 && month && day) {
+        return `${cleanYear}-${cleanMonth}-${cleanDay}`;
+    }
+    if (month && day) {
+        return `${cleanMonth}-${cleanDay}`;
+    }
+    if (cleanYear.length === 4) {
+        return `${cleanYear}`;
+    }
+    return undefined;
+}
+
+function formatDobDisplay(rawDob: unknown): string {
+    if (!rawDob) return 'Nil';
+    const str = String(rawDob).trim();
+    if (!str) return 'Nil';
+
+    const fullMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (fullMatch) {
+        const mLabel = MONTHS_LIST.find((m) => m.value === fullMatch[2])?.label || fullMatch[2];
+        return `${mLabel} ${Number(fullMatch[3])}, ${fullMatch[1]}`;
+    }
+
+    const monthDayMatch = str.match(/^(\d{2})-(\d{2})$/);
+    if (monthDayMatch) {
+        const mLabel = MONTHS_LIST.find((m) => m.value === monthDayMatch[1])?.label || monthDayMatch[1];
+        return `${mLabel} ${Number(monthDayMatch[2])} (Year not set)`;
+    }
+
+    return str;
+}
+
 export default function MemberRoster({ members = [], attendance = [], sessions = [], onRefresh }: MemberRosterProps) {
     const [searchQuery, setSearchQuery] = useState('');
     const [memberSortBy, setMemberSortBy] = useState<'first_name' | 'last_name' | 'gender'>('first_name');
@@ -134,13 +217,40 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
     const [editAddress, setEditAddress] = useState('');
     const [editGender, setEditGender] = useState('Male');
     const [editMaritalStatus, setEditMaritalStatus] = useState('Single');
-    const [editDob, setEditDob] = useState('');
+    const [editDobMonth, setEditDobMonth] = useState('');
+    const [editDobDay, setEditDobDay] = useState('');
+    const [editDobYear, setEditDobYear] = useState('');
     const [editOccupationType, setEditOccupationType] = useState('');
     const [editOccupationDetail, setEditOccupationDetail] = useState('');
     const [isSavingEdit, setIsSavingEdit] = useState(false);
 
     const [manualCheckInDate, setManualCheckInDate] = useState<string>(todayISO);
     const [manualCheckInMsg, setManualCheckInMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+    const openMemberModal = (member: MemberProfile, startEditing = false) => {
+        const existingWhatsapp = getMemberField(member, ['whatsapp_number', 'whatsappNumber', 'whatsapp']);
+        const existingOccupationType = getMemberField(member, ['occupation_type', 'occupationType', 'occupation']);
+        const existingOccupationDetail = getMemberField(member, ['occupation_detail', 'occupationDetail']);
+        const existingMaritalStatus = getMemberField(member, ['marital_status', 'maritalStatus']) || 'Single';
+        const dobParts = parseDobParts(member.dob);
+
+        setSelectedMember(member);
+        setEditFirstName(member.first_name || '');
+        setEditLastName(member.last_name || '');
+        setEditEmail(member.email || '');
+        setEditPhone(member.phone_number || '');
+        setEditWhatsapp(existingWhatsapp || member.phone_number || '');
+        setEditAddress(member.home_address || '');
+        setEditGender(member.gender || 'Male');
+        setEditMaritalStatus(existingMaritalStatus);
+        setEditDobMonth(dobParts.month);
+        setEditDobDay(dobParts.day);
+        setEditDobYear(dobParts.year);
+        setEditOccupationType(existingOccupationType);
+        setEditOccupationDetail(existingOccupationDetail);
+        setIsEditingMember(startEditing);
+        setManualCheckInMsg(null);
+    };
 
     const availableMonths = useMemo(() => {
         const list = [];
@@ -230,20 +340,34 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
         setIsSavingEdit(true);
         setEditConfirmModalOpen(false);
 
+        const formattedDob = buildDobValue(editDobMonth, editDobDay, editDobYear);
+        const cleanWhatsapp = editWhatsapp.trim() || editPhone.trim() || undefined;
+        const cleanOccupationType = editOccupationType.trim() || undefined;
+        const cleanOccupationDetail = editOccupationDetail.trim() || undefined;
+
         const res = await updateMemberProfile({
             id: selectedMember.id,
-            firstName: editFirstName,
-            lastName: editLastName,
-            email: editEmail || null,
-            phoneNumber: editPhone,
-            whatsappNumber: editWhatsapp || editPhone,
-            homeAddress: editAddress,
+            firstName: editFirstName.trim(),
+            lastName: editLastName.trim(),
+            email: editEmail.trim() || null,
+            phoneNumber: editPhone.trim(),
+            whatsappNumber: cleanWhatsapp,
+            homeAddress: editAddress.trim(),
             gender: editGender,
             maritalStatus: editMaritalStatus,
-            dob: editDob || undefined,
-            occupationType: editOccupationType || undefined,
-            occupationDetail: editOccupationDetail || undefined,
-        });
+            dob: formattedDob,
+            occupationType: cleanOccupationType,
+            occupationDetail: cleanOccupationDetail,
+            // Snake-case fallbacks in case the server action reads snake_case keys directly
+            whatsapp_number: cleanWhatsapp,
+            occupation_type: cleanOccupationType,
+            occupation_detail: cleanOccupationDetail,
+            marital_status: editMaritalStatus,
+            home_address: editAddress.trim(),
+            phone_number: editPhone.trim(),
+            first_name: editFirstName.trim(),
+            last_name: editLastName.trim(),
+        } as Parameters<typeof updateMemberProfile>[0]);
 
         setIsSavingEdit(false);
         if (res.success) {
@@ -321,8 +445,11 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
     const filteredMembers = useMemo(() => {
         return activeMembers
             .filter((m: MemberProfile) => {
-                const matchesQuery = `${m.first_name} ${m.last_name}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    (m.phone_number?.includes(searchQuery) ?? false);
+                const whatsappVal = getMemberField(m, ['whatsapp_number', 'whatsappNumber', 'whatsapp']);
+                const matchesQuery =
+                    `${m.first_name} ${m.last_name}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    (m.phone_number?.includes(searchQuery) ?? false) ||
+                    whatsappVal.includes(searchQuery);
                 const matchesGender = memberGenderFilter === 'all' || m.gender === memberGenderFilter;
                 return matchesQuery && matchesGender;
             })
@@ -394,7 +521,7 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                         <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-emerald-400 pointer-events-none" />
                         <input
                             type="text"
-                            placeholder="Search by name, phone..."
+                            placeholder="Search by name, phone, WhatsApp..."
                             value={searchQuery}
                             onChange={(e) => {
                                 setSearchQuery(e.target.value);
@@ -469,6 +596,7 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                         <tbody className="divide-y divide-slate-800/60 text-slate-300">
                         {paginatedMembers.map((m: MemberProfile) => {
                             const memberCreatedDate = new Date(m.created_at || '2026-09-01');
+                            const whatsappNum = getMemberField(m, ['whatsapp_number', 'whatsappNumber', 'whatsapp']);
 
                             return (
                                 <tr key={m.id} className="hover:bg-slate-800/30 transition">
@@ -478,7 +606,12 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                                             {m.gender || 'Male'}
                                         </span>
                                     </td>
-                                    <td className="py-3 px-4 text-slate-400">{m.phone_number || 'Nil'}</td>
+                                    <td className="py-3 px-4 text-slate-400">
+                                        <div>{m.phone_number || 'Nil'}</div>
+                                        {whatsappNum && whatsappNum !== m.phone_number && (
+                                            <div className="text-[10px] text-emerald-400/90">WA: {whatsappNum}</div>
+                                        )}
+                                    </td>
 
                                     {columnsInSelectedMonth.map((dateObj, sIdx) => {
                                         const dateStr = normalizeDateStr(dateObj);
@@ -514,22 +647,7 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                                     <td className="py-3 px-4 text-right">
                                         <div className="flex flex-col items-end gap-1.5">
                                             <button
-                                                onClick={() => {
-                                                    setSelectedMember(m);
-                                                    setEditFirstName(m.first_name);
-                                                    setEditLastName(m.last_name);
-                                                    setEditEmail(m.email || '');
-                                                    setEditPhone(m.phone_number || '');
-                                                    setEditWhatsapp(m.phone_number || '');
-                                                    setEditAddress(m.home_address || '');
-                                                    setEditGender(m.gender || 'Male');
-                                                    setEditMaritalStatus('Single');
-                                                    setEditDob(m.dob || '');
-                                                    setEditOccupationType('');
-                                                    setEditOccupationDetail('');
-                                                    setIsEditingMember(false);
-                                                    setManualCheckInMsg(null);
-                                                }}
+                                                onClick={() => openMemberModal(m, false)}
                                                 className="inline-flex items-center gap-1 text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold cursor-pointer"
                                             >
                                                 <Eye className="w-3.5 h-3.5" /> Overview
@@ -537,6 +655,7 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                                             <button
                                                 onClick={() => {
                                                     setSelectedMember(m);
+                                                    setIsEditingMember(false);
                                                     setManualCheckInMsg(null);
                                                 }}
                                                 className="inline-flex items-center gap-1 text-[11px] text-amber-400 hover:text-amber-300 font-semibold cursor-pointer"
@@ -675,10 +794,13 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                                 <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 space-y-2">
                                     <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Full Name</span><span className="font-semibold text-white">{selectedMember.first_name} {selectedMember.last_name}</span></div>
                                     <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Phone Number</span><span className="font-semibold text-white">{selectedMember.phone_number || 'Nil'}</span></div>
+                                    <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">WhatsApp Number</span><span className="font-semibold text-white">{getMemberField(selectedMember, ['whatsapp_number', 'whatsappNumber', 'whatsapp']) || selectedMember.phone_number || 'Nil'}</span></div>
                                     <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Email Address</span><span className="font-semibold text-white">{selectedMember.email || 'Nil'}</span></div>
                                     <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Gender</span><span className="font-semibold text-white">{selectedMember.gender || 'Male'}</span></div>
-                                    <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Date of Birth</span><span className="font-semibold text-white">{String(selectedMember.dob || 'Nil')}</span></div>
-                                    <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Marital Status</span><span className="font-semibold text-white">{selectedMember.marital_status || 'Single'}</span></div>
+                                    <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Date of Birth</span><span className="font-semibold text-white">{formatDobDisplay(selectedMember.dob)}</span></div>
+                                    <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Marital Status</span><span className="font-semibold text-white">{getMemberField(selectedMember, ['marital_status', 'maritalStatus']) || 'Single'}</span></div>
+                                    <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Occupation Type</span><span className="font-semibold text-white">{getMemberField(selectedMember, ['occupation_type', 'occupationType', 'occupation']) || 'Nil'}</span></div>
+                                    <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Occupation Detail</span><span className="font-semibold text-white">{getMemberField(selectedMember, ['occupation_detail', 'occupationDetail']) || 'Nil'}</span></div>
                                     <div className="flex justify-between py-1 border-b border-slate-800/60"><span className="text-slate-400">Residential Address</span><span className="font-semibold text-white">{selectedMember.home_address || 'Nil'}</span></div>
                                     <div className="flex justify-between py-1"><span className="text-slate-400">Member Since</span><span className="font-semibold text-white">{selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleDateString() : 'N/A'}</span></div>
                                 </div>
@@ -704,7 +826,7 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
 
                                 <div className="flex gap-2 pt-2">
                                     <button
-                                        onClick={() => setIsEditingMember(true)}
+                                        onClick={() => openMemberModal(selectedMember, true)}
                                         className="flex-1 rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 font-semibold text-emerald-400 transition cursor-pointer"
                                     >
                                         Edit Profile
@@ -736,12 +858,16 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                                         <input type="tel" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} required className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white focus:outline-none" />
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] text-slate-400 mb-1">Email Address</label>
-                                        <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white focus:outline-none" />
+                                        <label className="block text-[10px] text-slate-400 mb-1">WhatsApp Number</label>
+                                        <input type="tel" value={editWhatsapp} onChange={(e) => setEditWhatsapp(e.target.value)} placeholder="Defaults to phone number" className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white focus:outline-none" />
                                     </div>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-[10px] text-slate-400 mb-1">Email Address</label>
+                                        <input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white focus:outline-none" />
+                                    </div>
                                     <div>
                                         <label className="block text-[10px] text-slate-400 mb-1">Gender *</label>
                                         <select value={editGender} onChange={(e) => setEditGender(e.target.value)} className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-emerald-400 font-semibold focus:outline-none cursor-pointer">
@@ -749,6 +875,9 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                                             <option value="Female">Female</option>
                                         </select>
                                     </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
                                     <div>
                                         <label className="block text-[10px] text-slate-400 mb-1">Marital Status</label>
                                         <select value={editMaritalStatus} onChange={(e) => setEditMaritalStatus(e.target.value)} className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white font-semibold focus:outline-none cursor-pointer">
@@ -757,16 +886,84 @@ export default function MemberRoster({ members = [], attendance = [], sessions =
                                             <option value="Other">Other</option>
                                         </select>
                                     </div>
+                                    <div>
+                                        <label className="block text-[10px] text-slate-400 mb-1">Residential Address</label>
+                                        <input type="text" value={editAddress} onChange={(e) => setEditAddress(e.target.value)} className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white focus:outline-none" />
+                                    </div>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
-                                        <label className="block text-[10px] text-slate-400 mb-1">Date of Birth</label>
-                                        <input type="date" value={editDob} onChange={(e) => setEditDob(e.target.value)} className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white focus:outline-none [&::-webkit-calendar-picker-indicator]:filter [&::-webkit-calendar-picker-indicator]:invert" />
+                                        <label className="block text-[10px] text-slate-400 mb-1">Occupation Type</label>
+                                        <input
+                                            type="text"
+                                            value={editOccupationType}
+                                            onChange={(e) => setEditOccupationType(e.target.value)}
+                                            placeholder="e.g. Employed, Business, Student"
+                                            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white focus:outline-none"
+                                        />
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] text-slate-400 mb-1">Residential Address</label>
-                                        <input type="text" value={editAddress} onChange={(e) => setEditAddress(e.target.value)} className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white focus:outline-none" />
+                                        <label className="block text-[10px] text-slate-400 mb-1">Occupation Detail</label>
+                                        <input
+                                            type="text"
+                                            value={editOccupationDetail}
+                                            onChange={(e) => setEditOccupationDetail(e.target.value)}
+                                            placeholder="Role, industry, or school"
+                                            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white focus:outline-none"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Date of Birth: Month & Day with Optional Birth Year */}
+                                <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <label className="block text-[10px] font-semibold text-slate-300">Date of Birth</label>
+                                        <span className="text-[10px] text-slate-500">Birth year is optional</span>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2">
+                                        <div>
+                                            <label className="block text-[10px] text-slate-400 mb-1">Month</label>
+                                            <select
+                                                value={editDobMonth}
+                                                onChange={(e) => setEditDobMonth(e.target.value)}
+                                                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-white focus:outline-none cursor-pointer"
+                                            >
+                                                <option value="">Month</option>
+                                                {MONTHS_LIST.map((m) => (
+                                                    <option key={m.value} value={m.value}>
+                                                        {m.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] text-slate-400 mb-1">Day</label>
+                                            <select
+                                                value={editDobDay}
+                                                onChange={(e) => setEditDobDay(e.target.value)}
+                                                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-white focus:outline-none cursor-pointer"
+                                            >
+                                                <option value="">Day</option>
+                                                {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map((d) => (
+                                                    <option key={d} value={d}>
+                                                        {Number(d)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] text-slate-400 mb-1">Year (Optional)</label>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                maxLength={4}
+                                                value={editDobYear}
+                                                onChange={(e) => setEditDobYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                                placeholder="Optional (e.g. 1995)"
+                                                className="w-full rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-2 text-white focus:outline-none"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
 

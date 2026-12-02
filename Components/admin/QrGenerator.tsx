@@ -188,7 +188,11 @@ export default function QrGenerator() {
         const dateStr = selectedSessionDate;
 
         const expiryTimestamp = Date.now() + QR_TTL_MS;
-        const qrUrl = `https://didache-milk-and-honey.vercel.app/checking?date=${dateStr}&expires=${expiryTimestamp}`;
+        const baseUrl =
+            process.env.NEXT_PUBLIC_DEV_APP_URL?.trim().replace(/\/+$/, '') ||
+            (typeof window !== 'undefined' ? window.location.origin : '');
+
+        const qrUrl = `${baseUrl}/checking?date=${dateStr}&expires=${expiryTimestamp}`;
         const currentCount = readCountForDate(dateStr);
         const newCount = currentCount + 1;
 
